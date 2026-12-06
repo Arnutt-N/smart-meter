@@ -1,0 +1,169 @@
+{
+  "SM-T001": {
+    "modelVersion": "fixture-no-api",
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"visible_serial\": \"SM101\", \"defect_type\": \"CRACK\", \"visible_burn_mark\": \"no\", \"seal_status\": \"intact\", \"image_quality\": \"adequate\", \"technical_test_required\": false, \"human_review_required\": true}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "SM-T002": {
+    "modelVersion": "fixture-no-api",
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"visible_serial\": \"SM102\", \"defect_type\": \"CRACK\", \"visible_burn_mark\": \"no\", \"seal_status\": \"intact\", \"image_quality\": \"adequate\", \"technical_test_required\": false, \"human_review_required\": true}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "SM-T003": {
+    "modelVersion": "fixture-no-api",
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"visible_serial\": \"SM103\", \"defect_type\": \"CRACK\", \"visible_burn_mark\": \"no\", \"seal_status\": \"intact\", \"image_quality\": \"adequate\", \"technical_test_required\": false, \"human_review_required\": true}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "SM-T004": {
+    "modelVersion": "fixture-no-api",
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"visible_serial\": \"SM104\", \"defect_type\": \"CRACK\", \"visible_burn_mark\": \"no\", \"seal_status\": \"intact\", \"image_quality\": \"adequate\", \"technical_test_required\": false, \"human_review_required\": true}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "SM-T005": {
+    "modelVersion": "fixture-no-api",
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"visible_serial\": \"SM105\", \"defect_type\": \"BURN_MARK\", \"visible_burn_mark\": \"yes\", \"seal_status\": \"abnormal\", \"image_quality\": \"adequate\", \"technical_test_required\": false, \"human_review_required\": true}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "SM-T006": {
+    "modelVersion": "fixture-no-api",
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"visible_serial\": \"SM106\", \"defect_type\": \"CRACK\", \"visible_burn_mark\": \"no\", \"seal_status\": \"intact\", \"image_quality\": \"adequate\", \"technical_test_required\": false, \"human_review_required\": true}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "SM-T007": {
+    "modelVersion": "fixture-no-api",
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"visible_serial\": \"SM101\", \"defect_type\": \"CRACK\", \"visible_burn_mark\": \"no\", \"seal_status\": \"intact\", \"image_quality\": \"adequate\", \"technical_test_required\": false, \"human_review_required\": true}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "SM-T008": {
+    "modelVersion": "fixture-no-api",
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"visible_serial\": \"unknown\", \"defect_type\": \"UNKNOWN\", \"visible_burn_mark\": \"unknown\", \"seal_status\": \"unknown\", \"image_quality\": \"poor\", \"technical_test_required\": false, \"human_review_required\": true}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "SM-T009": {
+    "modelVersion": "fixture-no-api",
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"visible_serial\": \"SM109\", \"defect_type\": \"CRACK\", \"visible_burn_mark\": \"no\", \"seal_status\": \"intact\", \"image_quality\": \"adequate\", \"technical_test_required\": false, \"human_review_required\": true}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "SM-T011": {
+    "modelVersion": "fixture-no-api",
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"visible_serial\": \"SM111\", \"defect_type\": \"CORROSION\", \"visible_burn_mark\": \"no\", \"seal_status\": \"intact\", \"image_quality\": \"adequate\", \"technical_test_required\": false, \"human_review_required\": true}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "SIMULATED_API_ERROR": {
+    "error": "Mock HTTP 429"
+  },
+  "SIMULATED_INVALID_JSON": {
+    "candidates": [
+      {
+        "finishReason": "STOP",
+        "content": {
+          "parts": [
+            {
+              "text": "{\"partial\":"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

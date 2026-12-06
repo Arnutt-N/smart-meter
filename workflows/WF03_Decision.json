@@ -1,0 +1,563 @@
+{
+  "name": "Smart Meter WF03 | Decision",
+  "nodes": [
+    {
+      "name": "Run manually",
+      "id": "55879863-3b17-5d93-89f1-c983c4d31bf6",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Run on schedule",
+      "id": "d88dedb2-3c36-57d4-923a-7421cbc44a5f",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        210
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10,30,50 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Read cases for decision",
+      "id": "67bbff5b-2a8e-528e-a397-b4b81febefd1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read warranty rules",
+      "executeOnce": true,
+      "id": "a04c267f-3e98-5073-9b00-79a7a6cb27f9",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Warranty_Rules",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Apply rules and check approval",
+      "id": "53fa8958-4e10-5df6-a16b-caaeaa2ff2ba",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const str = value => String(value ?? '').trim();\nconst upper = value => str(value).toUpperCase();\nconst rows = name => $(name).all().map(item => item.json);\nconst out = value => ({ json: value });\nconst now = new Date().toISOString();\nconst today = $now.setZone('Asia/Bangkok').toISODate();\nfunction iso(value) {\n  const input = str(value);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input)) return '';\n  const parsed = new Date(input + 'T00:00:00Z');\n  return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === input ? input : '';\n}\nconst daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000;\nconst email = value => /^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(str(value));\nconst key = value => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(str(value));\nconst defects = ['DISPLAY_FAILURE','CRACK','BURN_MARK','SEAL_DAMAGE','CORROSION','OTHER','UNKNOWN'];\nfunction log(id, workflow, evt, detail = '', options = {}) {\n  return {event_id: id, event_at: now, case_id: '', workflow, event: evt, actor: 'n8n',\n    rule_id: '', rule_version: '', from_status: '', to_status: '', detail, ...options};\n}\n\nconst rules = rows('Read warranty rules');\nfunction recommend(row) {\n  const date = iso(row.received_on);\n  const baseRules = rules.filter(rule => upper(rule.enabled) === 'YES' &&\n    str(rule.vendor_id) === str(row.vendor_id) && str(rule.meter_model) === str(row.meter_model));\n  const applicable = baseRules.filter(rule => {\n    const from = iso(rule.effective_from);\n    const to = iso(rule.effective_to);\n    return date && from && from <= date && (!str(rule.effective_to) || (to && date <= to));\n  });\n  const rule = applicable.length === 1 ? applicable[0] : {};\n  const route = (value, reason) => ({proposed_route:value, decision_reason:reason,\n    rule_id:str(rule.rule_id), rule_version:str(rule.rule_version), rule_source:str(rule.source_ref)});\n  if (row.lookup_status !== 'FOUND' || !['ACTIVE','EXPIRED'].includes(row.warranty_status)) return route('REVIEW','REGISTER_OR_WARRANTY_UNKNOWN');\n  if (row.ai_status !== 'OK') return route('REVIEW',str(row.ai_reason) || 'VISION_REQUIRES_REVIEW');\n  if (str(row.ai_photo_file_id) !== str(row.photo_file_id)) return route('REVIEW','PHOTO_CHANGED_SINCE_VISION');\n  if (row.ai_technical_test_required === 'YES' && upper(row.technical_test_confirmed) !== 'YES') return route('REVIEW','TECHNICAL_TEST_CONFIRMATION_REQUIRED');\n  const defect = upper(row.human_defect);\n  if (!defects.includes(defect) || defect === 'UNKNOWN' || upper(row.evidence_complete) !== 'YES') return route('REVIEW','INCOMPLETE_EVIDENCE');\n  if (upper(row.human_seal) !== 'INTACT' || [row.human_burn,row.human_impact,row.human_water].some(value => upper(value) !== 'NO')) return route('REVIEW','TECHNICAL_EXCEPTION_REVIEW');\n  if (row.warranty_status === 'EXPIRED') {\n    if (upper(row.repairable) === 'YES') return route('REPAIR','EXPIRED_REPAIRABLE');\n    if (upper(row.repairable) === 'NO') return route('DISPOSAL_REVIEW','EXPIRED_NOT_REPAIRABLE');\n    return route('REVIEW','REPAIRABILITY_UNCONFIRMED');\n  }\n  if (applicable.length !== 1 || !key(rule.rule_id) || !str(rule.rule_version) || !str(rule.source_ref)) return route('REVIEW','MISSING_OR_CONFLICTING_RULE');\n  const covered = str(rule.covered_defects).split('|').map(upper).filter(Boolean);\n  const excluded = str(rule.excluded_defects).split('|').map(upper).filter(Boolean);\n  if (!covered.length || [...covered,...excluded].some(value => !defects.includes(value) || value === 'UNKNOWN')) return route('REVIEW','INVALID_RULE_DEFECTS');\n  if (excluded.includes(defect) || !covered.includes(defect)) return route('REVIEW','CONTRACT_SCOPE_REVIEW');\n  return route('CLAIM','ACTIVE_COVERED_EVIDENCE_COMPLETE');\n}\nconst result = [];\nfor (const item of rows('Read cases for decision')) {\n  const caseId = str(item.case_id);\n  const previous = item.case_status;\n  if (!key(caseId) || !['WAIT_HUMAN_CONFIRM','WAIT_APPROVAL'].includes(previous)) continue;\n  const actor = str(item.reviewer_email);\n  const confirmed = upper(item.human_confirmed) === 'YES' && email(actor) && str(item.human_notes).length > 0;\n  const decision = recommend(item);\n  const evidence = ['photo_file_id','reviewer_email','human_defect','human_seal','human_burn','human_impact','human_water','technical_test_confirmed','evidence_complete','repairable','human_notes','ai_status','ai_checked_at'];\n  const signature = JSON.stringify([decision,...evidence.map(field => str(item[field]))]);\n  const row = {case_id:caseId,case_status:previous,...decision,decision_signature:signature,approved_route:'',\n    approved_by:'',approved_at:'',approval_action:str(item.approval_action),human_confirmed:upper(item.human_confirmed),approval_issue:'',updated_at:now};\n  let evt;\n  let eventActor = actor;\n  if (previous === 'WAIT_HUMAN_CONFIRM' && confirmed) {\n    row.case_status = 'WAIT_APPROVAL';\n    row.approval_action = '';\n    evt = 'PROPOSAL_READY';\n  } else if (previous === 'WAIT_APPROVAL') {\n    const action = upper(item.approval_action);\n    if (action === 'RETURN' && email(item.approver_email) && str(item.approval_note)) {\n      row.case_status = 'WAIT_HUMAN_CONFIRM';\n      row.approval_action = '';\n      row.human_confirmed = '';\n      eventActor = str(item.approver_email);\n      evt = 'RETURNED_FOR_RECHECK';\n    } else if (!confirmed || signature !== str(item.decision_signature)) {\n      row.case_status = confirmed ? 'WAIT_APPROVAL' : 'WAIT_HUMAN_CONFIRM';\n      row.approval_action = '';\n      row.approval_issue = 'INPUT_CHANGED_CONFIRM_AGAIN';\n      evt = 'PROPOSAL_REFRESHED';\n    } else if (action === 'APPROVE' && email(item.approver_email) && str(item.approval_note)) {\n      row.approved_by = str(item.approver_email);\n      row.approved_at = now;\n      row.approved_route = decision.proposed_route;\n      row.case_status = {CLAIM:'APPROVED_DISPATCH',REPAIR:'APPROVED_DISPATCH',REVIEW:'REVIEW_TECHNICAL',DISPOSAL_REVIEW:'REVIEW_DISPOSAL'}[row.approved_route];\n      evt = 'APPROVED';\n      eventActor = row.approved_by;\n    }\n  }\n  if (!evt) continue;\n  const detail = evt === 'APPROVED' || evt === 'RETURNED_FOR_RECHECK'\n    ? decision.decision_reason + ' | ' + str(item.approval_note).slice(0,500) : decision.decision_reason;\n  result.push(out({row,audit:log(caseId+'-WF03-'+String($execution.id)+'-'+evt,'WF03',evt,detail,{case_id:caseId,\n    actor:eventActor || 'n8n',rule_id:row.rule_id,rule_version:row.rule_version,from_status:previous,to_status:row.case_status})}));\n  if (result.length === 25) break;\n}\nreturn result;\n"
+      }
+    },
+    {
+      "name": "Prepare decision audit",
+      "id": "6b22c2f4-764f-57f4-9cc0-53f46fe00e9c",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $('Apply rules and check approval').all().map(item => ({json: item.json.audit}));"
+      }
+    },
+    {
+      "name": "Save decision audit",
+      "id": "d4013448-67da-521a-ad13-13dfb113f46b",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Audit_Log",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.event_id }}",
+            "event_at": "={{ $json.event_at }}",
+            "case_id": "={{ $json.case_id }}",
+            "workflow": "={{ $json.workflow }}",
+            "event": "={{ $json.event }}",
+            "actor": "={{ $json.actor }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "from_status": "={{ $json.from_status }}",
+            "to_status": "={{ $json.to_status }}",
+            "detail": "={{ $json.detail }}"
+          },
+          "matchingColumns": [
+            "event_id"
+          ],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_at",
+              "displayName": "event_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_id",
+              "displayName": "rule_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_version",
+              "displayName": "rule_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from_status",
+              "displayName": "from_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "to_status",
+              "displayName": "to_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Restore decision rows",
+      "id": "f8b5a96b-0563-5280-a089-e2a0c00c5b22",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $('Apply rules and check approval').all().map(item => ({json: item.json.row}));"
+      }
+    },
+    {
+      "name": "Save decision and approval",
+      "id": "54ef3677-d2fe-5675-ad7f-05080840ecb3",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "case_id": "={{ $json.case_id }}",
+            "case_status": "={{ $json.case_status }}",
+            "proposed_route": "={{ $json.proposed_route }}",
+            "decision_reason": "={{ $json.decision_reason }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "rule_source": "={{ $json.rule_source }}",
+            "decision_signature": "={{ $json.decision_signature }}",
+            "approved_route": "={{ $json.approved_route }}",
+            "approved_by": "={{ $json.approved_by }}",
+            "approved_at": "={{ $json.approved_at }}",
+            "approval_action": "={{ $json.approval_action }}",
+            "human_confirmed": "={{ $json.human_confirmed }}",
+            "approval_issue": "={{ $json.approval_issue }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [
+            "case_id"
+          ],
+          "schema": [
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_status",
+              "displayName": "case_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "proposed_route",
+              "displayName": "proposed_route",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision_reason",
+              "displayName": "decision_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_id",
+              "displayName": "rule_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_version",
+              "displayName": "rule_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_source",
+              "displayName": "rule_source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision_signature",
+              "displayName": "decision_signature",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_route",
+              "displayName": "approved_route",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_by",
+              "displayName": "approved_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_at",
+              "displayName": "approved_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_action",
+              "displayName": "approval_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "human_confirmed",
+              "displayName": "human_confirmed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_issue",
+              "displayName": "approval_issue",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run on schedule": {
+      "main": [
+        [
+          {
+            "node": "Read cases for decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Read cases for decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read cases for decision": {
+      "main": [
+        [
+          {
+            "node": "Read warranty rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read warranty rules": {
+      "main": [
+        [
+          {
+            "node": "Apply rules and check approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply rules and check approval": {
+      "main": [
+        [
+          {
+            "node": "Prepare decision audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare decision audit": {
+      "main": [
+        [
+          {
+            "node": "Save decision audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save decision audit": {
+      "main": [
+        [
+          {
+            "node": "Restore decision rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore decision rows": {
+      "main": [
+        [
+          {
+            "node": "Save decision and approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Bangkok",
+    "executionTimeout": 180,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "tags": []
+}

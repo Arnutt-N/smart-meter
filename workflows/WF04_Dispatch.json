@@ -1,0 +1,1350 @@
+{
+  "name": "Smart Meter WF04 | Dispatch",
+  "nodes": [
+    {
+      "name": "Run manually",
+      "id": "67f2a75b-d6d8-5196-8af9-4d0b0e03bec1",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Run on schedule",
+      "id": "21c9b712-cbfd-58d6-a958-35ed418e4aa5",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        210
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 15,35,55 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Read cases for dispatch",
+      "id": "c9c19604-c2f1-548f-9160-81ca5e389762",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read vendor directory",
+      "executeOnce": true,
+      "id": "e0ae5afa-9419-5ab3-ba75-3b9be8078902",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Vendor_Master",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read dispatch batches",
+      "executeOnce": true,
+      "id": "e98d9160-1962-5260-8aaf-de098b4940b0",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_Batches",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Plan one dispatch batch",
+      "id": "40cd308f-162d-5f19-ba5a-9619e44c1971",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const str = value => String(value ?? '').trim();\nconst upper = value => str(value).toUpperCase();\nconst rows = name => $(name).all().map(item => item.json);\nconst out = value => ({ json: value });\nconst now = new Date().toISOString();\nconst today = $now.setZone('Asia/Bangkok').toISODate();\nfunction iso(value) {\n  const input = str(value);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input)) return '';\n  const parsed = new Date(input + 'T00:00:00Z');\n  return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === input ? input : '';\n}\nconst daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000;\nconst email = value => /^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(str(value));\nconst key = value => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(str(value));\nconst defects = ['DISPLAY_FAILURE','CRACK','BURN_MARK','SEAL_DAMAGE','CORROSION','OTHER','UNKNOWN'];\nfunction log(id, workflow, evt, detail = '', options = {}) {\n  return {event_id: id, event_at: now, case_id: '', workflow, event: evt, actor: 'n8n',\n    rule_id: '', rule_version: '', from_status: '', to_status: '', detail, ...options};\n}\n\nconst batches = rows('Read dispatch batches').filter(row => key(row.batch_id));\nconst cases = rows('Read cases for dispatch').filter(row => key(row.case_id));\nconst ready = batches.find(row => row.batch_status === 'DOCUMENT_READY');\nif (ready) {\n  let snapshot;\n  try { snapshot = JSON.parse(ready.snapshot_json); } catch { throw new Error('Invalid batch snapshot'); }\n  if (!Array.isArray(snapshot) || snapshot.length < 1 || snapshot.length > 10\n    || !['CLAIM','REPAIR'].includes(ready.route) || !/^https:\\/\\/drive\\.google\\.com\\/open\\?id=[A-Za-z0-9_-]+$/.test(ready.document_url)) throw new Error('Invalid document batch');\n  for (const saved of snapshot) {\n    const live = cases.find(row => row.case_id === saved.case_id);\n    if (!live || !key(saved.case_id) || !['APPROVED_DISPATCH','DRAFT_READY'].includes(live.case_status) ||\n      live.approved_route !== ready.route || live.approved_at !== saved.approved_at || (live.batch_id && live.batch_id !== ready.batch_id)) throw new Error('Batch conflicts with case status');\n  }\n  return [out({action:'FINALIZE',batch:ready,snapshot})];\n}\nconst reserved = new Set(batches.flatMap(row => str(row.case_ids).split('|')));\nconst vendors = rows('Read vendor directory');\nfunction destination(row) {\n  if (row.approved_route === 'REPAIR') return {id:'REPAIR_INTERNAL',name:'แผนกซ่อม (ภายใน)'};\n  const matches = vendors.filter(vendor => vendor.vendor_id === row.vendor_id && upper(vendor.enabled) === 'YES');\n  if (matches.length !== 1 || !key(matches[0].vendor_id) || !str(matches[0].vendor_name)) return null;\n  return {id:matches[0].vendor_id,name:str(matches[0].vendor_name)};\n}\nconst candidates = cases.filter(row => row.case_status === 'APPROVED_DISPATCH' && !reserved.has(row.case_id)\n  && ['CLAIM','REPAIR'].includes(row.approved_route) && email(row.approved_by) && str(row.approved_at) && destination(row));\nif (!candidates.length) return [];\nconst first = candidates[0];\nconst target = destination(first);\nconst route = first.approved_route;\nconst group = candidates.filter(row => row.approved_route === route && destination(row).id === target.id).slice(0,10);\nconst batchId = 'B-' + first.case_id;\nconst snapshot = group.map(row => ({case_id:row.case_id,barcode:str(row.barcode),serial:str(row.serial),\n  model:str(row.meter_model),lot:str(row.lot),confirmed_defect:str(row.human_defect),\n  approved_at:str(row.approved_at),approved_by:str(row.approved_by),rule_id:str(row.rule_id), rule_version:str(row.rule_version)}));\nconst title = route === 'CLAIM' ? 'ใบส่งเคลม' : 'ใบส่งซ่อม';\nconst lines = snapshot.map((row,i) => [i+1,row.case_id,row.barcode,row.serial,row.model,row.lot,row.confirmed_defect,row.approved_by,row.rule_id,row.rule_version].join(' | '));\nconst text = ['ร่าง ' + title + ' — โครงการต้นแบบ', 'Batch ' + batchId,'วันที่จัดทำ ' + today,'หน่วยงานปลายทาง ' + target.name,\n  '', 'ลำดับ | เคส | บาร์โค้ด | Serial | รุ่น | ล็อต | อาการที่ยืนยัน | ผู้อนุมัติ | Rule ID | Version', ...lines,'',\n  'ร่างอีเมล', 'เรื่อง ' + title + ' ' + batchId, 'เรียน ' + target.name,\n  'ขอส่งรายการมิเตอร์ตามร่างเอกสารข้างต้น โปรดตรวจทานรายการ หลักฐาน ช่องทางติดต่อ และยืนยันก่อนดำเนินการส่งจริง'].join('\\n');\nreturn [out({action:'BUILD',batch:{batch_id:batchId,route,destination_id:target.id,destination_name:target.name,\n  case_ids:snapshot.map(row=>row.case_id).join('|'),snapshot_json:JSON.stringify(snapshot),draft_text:text,\n  operator_email:first.approved_by,batch_status:'UPLOADING',created_at:now}})];\n"
+      }
+    },
+    {
+      "name": "Finalize saved document",
+      "id": "f59ccfbd-83ef-5d73-a9c6-5f7a5969963b",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "39f55108-3c6d-5ab3-93d2-f80152b39eae",
+              "leftValue": "={{ $json.action === 'FINALIZE' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Prepare reservation row",
+      "id": "78e89dd3-2fda-52d6-a7e8-4abc52d0c86b",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{json:$input.first().json.batch}];\n"
+      }
+    },
+    {
+      "name": "Reserve Drive upload",
+      "id": "886dea7f-5d80-5a89-9ffd-aba94812de5c",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_Batches",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "batch_id": "={{ $json.batch_id }}",
+            "route": "={{ $json.route }}",
+            "destination_id": "={{ $json.destination_id }}",
+            "destination_name": "={{ $json.destination_name }}",
+            "case_ids": "={{ $json.case_ids }}",
+            "snapshot_json": "={{ $json.snapshot_json }}",
+            "draft_text": "={{ $json.draft_text }}",
+            "operator_email": "={{ $json.operator_email }}",
+            "batch_status": "={{ $json.batch_status }}",
+            "created_at": "={{ $json.created_at }}"
+          },
+          "matchingColumns": [
+            "batch_id"
+          ],
+          "schema": [
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "route",
+              "displayName": "route",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "destination_id",
+              "displayName": "destination_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "destination_name",
+              "displayName": "destination_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_ids",
+              "displayName": "case_ids",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "snapshot_json",
+              "displayName": "snapshot_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "draft_text",
+              "displayName": "draft_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "operator_email",
+              "displayName": "operator_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_status",
+              "displayName": "batch_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Build dispatch document",
+      "id": "8a39680e-2ad4-527b-aed4-0408c8da0799",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const batch = $('Plan one dispatch batch').first().json.batch;\nconst fileName = batch.batch_id + '.txt';\nconst data = await this.helpers.prepareBinaryData(Buffer.from(batch.draft_text,'utf8'),fileName,'text/plain');\nreturn [{json:{file_name:fileName},binary:{data}}];\n"
+      }
+    },
+    {
+      "name": "Upload dispatch document",
+      "id": "233f2750-c907-5766-b005-1a69a81fd84f",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2400,
+        0
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "name": "={{ $json.file_name }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "REPLACE_DISPATCH_FOLDER_ID",
+          "mode": "id"
+        },
+        "inputDataFieldName": "data",
+        "options": {}
+      }
+    },
+    {
+      "name": "Capture Drive document ID",
+      "id": "2635e5c8-689d-5c4a-93d6-e7dfc2dd5282",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const id = String($input.first().json.id || '');\nif (!/^[A-Za-z0-9_-]{10,150}$/.test(id)) throw new Error('Drive returned no usable document ID');\nconst batch = $('Plan one dispatch batch').first().json.batch;\nreturn [{json:{batch_id:batch.batch_id,document_id:id,document_url:'https://drive.google.com/open?id='+id,batch_status:'DOCUMENT_READY'}}];\n"
+      }
+    },
+    {
+      "name": "Save uploaded document",
+      "id": "b335e68f-ab8b-5726-aaf2-2aa88022548e",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2880,
+        0
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_Batches",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "batch_id": "={{ $json.batch_id }}",
+            "document_id": "={{ $json.document_id }}",
+            "document_url": "={{ $json.document_url }}",
+            "batch_status": "={{ $json.batch_status }}"
+          },
+          "matchingColumns": [
+            "batch_id"
+          ],
+          "schema": [
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "document_id",
+              "displayName": "document_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "document_url",
+              "displayName": "document_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_status",
+              "displayName": "batch_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Claim batch",
+      "id": "6c5f22b2-a564-5761-8661-f4f704189edb",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1650,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c077c4d-0b35-5a40-b935-602d17269f7f",
+              "leftValue": "={{ $json.batch.route === 'CLAIM' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Build claim rows",
+      "id": "5bf55a9e-c3e3-5bfc-a2ef-d44b7fb4b563",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1900,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const {batch,snapshot} = $input.first().json;\nreturn snapshot.map(row => ({json:{claim_id:'CL-'+row.case_id,case_id:row.case_id,batch_id:batch.batch_id,\n  vendor_id:batch.destination_id,vendor_name:batch.destination_name,barcode:row.barcode,serial:row.serial,\n  document_url:batch.document_url,draft_created_at:batch.created_at}}));\n"
+      }
+    },
+    {
+      "name": "Save claim records",
+      "id": "0217831a-ca21-5e52-bdd5-f5dfa9d4a880",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2140,
+        320
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Claim_Records",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "claim_id": "={{ $json.claim_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "batch_id": "={{ $json.batch_id }}",
+            "vendor_id": "={{ $json.vendor_id }}",
+            "vendor_name": "={{ $json.vendor_name }}",
+            "barcode": "={{ $json.barcode }}",
+            "serial": "={{ $json.serial }}",
+            "document_url": "={{ $json.document_url }}",
+            "draft_created_at": "={{ $json.draft_created_at }}"
+          },
+          "matchingColumns": [
+            "claim_id"
+          ],
+          "schema": [
+            {
+              "id": "claim_id",
+              "displayName": "claim_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_id",
+              "displayName": "vendor_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_name",
+              "displayName": "vendor_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "barcode",
+              "displayName": "barcode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "serial",
+              "displayName": "serial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "document_url",
+              "displayName": "document_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "draft_created_at",
+              "displayName": "draft_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Build repair rows",
+      "id": "e598f16a-0032-5075-968c-f597b80e3d0a",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1900,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const {batch,snapshot} = $input.first().json;\nreturn snapshot.map(row => ({json:{repair_id:'RP-'+row.case_id,case_id:row.case_id,batch_id:batch.batch_id,\n  department:batch.destination_name,barcode:row.barcode,serial:row.serial,\n  document_url:batch.document_url,draft_created_at:batch.created_at}}));\n"
+      }
+    },
+    {
+      "name": "Save repair records",
+      "id": "5ef04e24-6118-5d9f-a6ef-3e5f45497a77",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2140,
+        520
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Repair_Records",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "repair_id": "={{ $json.repair_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "batch_id": "={{ $json.batch_id }}",
+            "department": "={{ $json.department }}",
+            "barcode": "={{ $json.barcode }}",
+            "serial": "={{ $json.serial }}",
+            "document_url": "={{ $json.document_url }}",
+            "draft_created_at": "={{ $json.draft_created_at }}"
+          },
+          "matchingColumns": [
+            "repair_id"
+          ],
+          "schema": [
+            {
+              "id": "repair_id",
+              "displayName": "repair_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "department",
+              "displayName": "department",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "barcode",
+              "displayName": "barcode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "serial",
+              "displayName": "serial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "document_url",
+              "displayName": "document_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "draft_created_at",
+              "displayName": "draft_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Prepare dispatch audit",
+      "id": "49309b1c-ba35-524d-9d68-74058240e9c8",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const str = value => String(value ?? '').trim();\nconst upper = value => str(value).toUpperCase();\nconst rows = name => $(name).all().map(item => item.json);\nconst out = value => ({ json: value });\nconst now = new Date().toISOString();\nconst today = $now.setZone('Asia/Bangkok').toISODate();\nfunction iso(value) {\n  const input = str(value);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input)) return '';\n  const parsed = new Date(input + 'T00:00:00Z');\n  return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === input ? input : '';\n}\nconst daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000;\nconst email = value => /^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(str(value));\nconst key = value => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(str(value));\nconst defects = ['DISPLAY_FAILURE','CRACK','BURN_MARK','SEAL_DAMAGE','CORROSION','OTHER','UNKNOWN'];\nfunction log(id, workflow, evt, detail = '', options = {}) {\n  return {event_id: id, event_at: now, case_id: '', workflow, event: evt, actor: 'n8n',\n    rule_id: '', rule_version: '', from_status: '', to_status: '', detail, ...options};\n}\n\nconst {batch,snapshot} = $('Plan one dispatch batch').first().json;\nreturn snapshot.map(row => out(log(row.case_id+'-DRAFT','WF04','DRAFT_READY',batch.batch_id,{case_id:row.case_id,\n  rule_id:row.rule_id,rule_version:row.rule_version,from_status:'APPROVED_DISPATCH',to_status:'DRAFT_READY'})));\n"
+      }
+    },
+    {
+      "name": "Save dispatch audit",
+      "id": "30f79559-19ee-5bc8-bc48-8d21e2b6f0e1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2640,
+        420
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Audit_Log",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.event_id }}",
+            "event_at": "={{ $json.event_at }}",
+            "case_id": "={{ $json.case_id }}",
+            "workflow": "={{ $json.workflow }}",
+            "event": "={{ $json.event }}",
+            "actor": "={{ $json.actor }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "from_status": "={{ $json.from_status }}",
+            "to_status": "={{ $json.to_status }}",
+            "detail": "={{ $json.detail }}"
+          },
+          "matchingColumns": [
+            "event_id"
+          ],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_at",
+              "displayName": "event_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_id",
+              "displayName": "rule_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_version",
+              "displayName": "rule_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from_status",
+              "displayName": "from_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "to_status",
+              "displayName": "to_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Build dispatched case rows",
+      "id": "96de9b63-4585-57fb-855b-71ce463f9fb5",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const {batch,snapshot} = $('Plan one dispatch batch').first().json;\nreturn snapshot.map(row => ({json:{case_id:row.case_id,batch_id:batch.batch_id,case_status:'DRAFT_READY',updated_at:new Date().toISOString()}}));\n"
+      }
+    },
+    {
+      "name": "Save case handoff status",
+      "id": "5ca3a47a-e395-5f5a-9d03-337e766cc22d",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3120,
+        420
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "case_id": "={{ $json.case_id }}",
+            "batch_id": "={{ $json.batch_id }}",
+            "case_status": "={{ $json.case_status }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [
+            "case_id"
+          ],
+          "schema": [
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_status",
+              "displayName": "case_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Finish dispatch batch",
+      "id": "852138d2-ac21-5bb1-8ade-3eaf15fd3ea8",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const {batch} = $('Plan one dispatch batch').first().json;\nreturn [{json:{batch_id:batch.batch_id,batch_status:'COMPLETE',completed_at:new Date().toISOString()}}];\n"
+      }
+    },
+    {
+      "name": "Complete dispatch batch",
+      "id": "19f61a1d-9815-519b-81e5-e51ad6401435",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3600,
+        420
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_Batches",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "batch_id": "={{ $json.batch_id }}",
+            "batch_status": "={{ $json.batch_status }}",
+            "completed_at": "={{ $json.completed_at }}"
+          },
+          "matchingColumns": [
+            "batch_id"
+          ],
+          "schema": [
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_status",
+              "displayName": "batch_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completed_at",
+              "displayName": "completed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run on schedule": {
+      "main": [
+        [
+          {
+            "node": "Read cases for dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Read cases for dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read cases for dispatch": {
+      "main": [
+        [
+          {
+            "node": "Read vendor directory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read vendor directory": {
+      "main": [
+        [
+          {
+            "node": "Read dispatch batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read dispatch batches": {
+      "main": [
+        [
+          {
+            "node": "Plan one dispatch batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan one dispatch batch": {
+      "main": [
+        [
+          {
+            "node": "Finalize saved document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize saved document": {
+      "main": [
+        [
+          {
+            "node": "Claim batch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare reservation row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim batch": {
+      "main": [
+        [
+          {
+            "node": "Build claim rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build repair rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build claim rows": {
+      "main": [
+        [
+          {
+            "node": "Save claim records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save claim records": {
+      "main": [
+        [
+          {
+            "node": "Prepare dispatch audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare dispatch audit": {
+      "main": [
+        [
+          {
+            "node": "Save dispatch audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save dispatch audit": {
+      "main": [
+        [
+          {
+            "node": "Build dispatched case rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build dispatched case rows": {
+      "main": [
+        [
+          {
+            "node": "Save case handoff status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save case handoff status": {
+      "main": [
+        [
+          {
+            "node": "Finish dispatch batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finish dispatch batch": {
+      "main": [
+        [
+          {
+            "node": "Complete dispatch batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare reservation row": {
+      "main": [
+        [
+          {
+            "node": "Reserve Drive upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reserve Drive upload": {
+      "main": [
+        [
+          {
+            "node": "Build dispatch document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build dispatch document": {
+      "main": [
+        [
+          {
+            "node": "Upload dispatch document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload dispatch document": {
+      "main": [
+        [
+          {
+            "node": "Capture Drive document ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture Drive document ID": {
+      "main": [
+        [
+          {
+            "node": "Save uploaded document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build repair rows": {
+      "main": [
+        [
+          {
+            "node": "Save repair records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save repair records": {
+      "main": [
+        [
+          {
+            "node": "Prepare dispatch audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Bangkok",
+    "executionTimeout": 180,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "tags": []
+}

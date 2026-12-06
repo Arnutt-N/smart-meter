@@ -1,0 +1,590 @@
+{
+  "name": "Smart Meter WF01 | Lookup",
+  "nodes": [
+    {
+      "name": "Run manually",
+      "id": "c17a7e67-0af5-5211-ba66-13b0a7b3bde9",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Run on schedule",
+      "id": "debf86e0-689b-5845-872b-de8998ea6541",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        210
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0,20,40 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Read scan inbox",
+      "id": "27bd219f-e3a1-5500-aa5f-48b59ef373bb",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Scan_Inbox",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read meter register",
+      "executeOnce": true,
+      "id": "097ef092-7002-5d5a-b066-67943c2ef29c",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Meter_Master",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read existing cases",
+      "executeOnce": true,
+      "id": "bdead716-ce10-525a-b27b-86320fe99e7d",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Match barcode and open case",
+      "id": "aa39c120-bdca-5972-b852-23162e31ef7b",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const str = value => String(value ?? '').trim();\nconst upper = value => str(value).toUpperCase();\nconst rows = name => $(name).all().map(item => item.json);\nconst out = value => ({ json: value });\nconst now = new Date().toISOString();\nconst today = $now.setZone('Asia/Bangkok').toISODate();\nfunction iso(value) {\n  const input = str(value);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input)) return '';\n  const parsed = new Date(input + 'T00:00:00Z');\n  return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === input ? input : '';\n}\nconst daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000;\nconst email = value => /^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(str(value));\nconst key = value => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(str(value));\nconst defects = ['DISPLAY_FAILURE','CRACK','BURN_MARK','SEAL_DAMAGE','CORROSION','OTHER','UNKNOWN'];\nfunction log(id, workflow, evt, detail = '', options = {}) {\n  return {event_id: id, event_at: now, case_id: '', workflow, event: evt, actor: 'n8n',\n    rule_id: '', rule_version: '', from_status: '', to_status: '', detail, ...options};\n}\n\nconst scans = rows('Read scan inbox').filter(row => key(row.scan_id) && str(row.scan_id).length <= 48);\nconst master = rows('Read meter register');\nconst existing = new Set(rows('Read existing cases').map(row => str(row.case_id)));\nconst scanCounts = new Map();\nfor (const scan of scans) scanCounts.set(str(scan.scan_id), (scanCounts.get(str(scan.scan_id)) || 0) + 1);\nconst result = [];\nfor (const scan of scans) {\n  const scanId = str(scan.scan_id);\n  const caseId = 'SM-' + scanId;\n  if (existing.has(caseId)) continue;\n  existing.add(caseId);\n  const barcode = str(scan.barcode);\n  const received = iso(scan.received_on);\n  const validBarcode = typeof scan.barcode === 'string' && barcode.length > 0 && barcode.length <= 128 && !/[\\u0000-\\u001f\\u007f]/.test(barcode);\n  const matches = validBarcode ? master.filter(row => typeof row.barcode === 'string' && str(row.barcode) === barcode) : [];\n  const meter = matches.length === 1 ? matches[0] : {};\n  const from = iso(meter.warranty_from);\n  const to = iso(meter.warranty_to);\n  let lookup = 'FOUND';\n  if (scanCounts.get(scanId) > 1) lookup = 'DUPLICATE_SCAN_ID';\n  else if (!validBarcode) lookup = 'INVALID_BARCODE_TEXT';\n  else if (!received || received > today) lookup = 'INVALID_INTAKE_DATE';\n  else if (!matches.length) lookup = 'REGISTER_NOT_FOUND';\n  else if (matches.length > 1) lookup = 'DUPLICATE_BARCODE';\n  else if (!from || !to || from > to || received < from || !key(meter.vendor_id) || !str(meter.meter_model) || !str(meter.serial)) lookup = 'INVALID_REGISTER_OR_WARRANTY';\n  const state = lookup === 'FOUND' ? 'WAIT_INSPECTION' : 'REVIEW_INTAKE';\n  const row = {case_id: caseId, scan_id: scanId, barcode, serial: str(meter.serial), vendor_id: str(meter.vendor_id),\n    meter_model: str(meter.meter_model), lot: str(meter.lot), received_on: received, warranty_from: from, warranty_to: to,\n    warranty_status: lookup === 'FOUND' ? (received <= to ? 'ACTIVE' : 'EXPIRED') : 'UNKNOWN',\n    lookup_status: lookup, case_status: state, updated_at: now};\n  result.push(out({row, audit: log(caseId + '-INTAKE','WF01','INTAKE',lookup,{case_id:caseId,to_status:state})}));\n  if (result.length === 25) break;\n}\nreturn result;\n"
+      }
+    },
+    {
+      "name": "Prepare intake audit",
+      "id": "6db1f358-b8bc-5690-8b15-f124415f94d3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $('Match barcode and open case').all().map(item => ({json: item.json.audit}));"
+      }
+    },
+    {
+      "name": "Save intake audit",
+      "id": "5a3e1aad-f8ef-5fc4-8631-9e457c63275d",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Audit_Log",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.event_id }}",
+            "event_at": "={{ $json.event_at }}",
+            "case_id": "={{ $json.case_id }}",
+            "workflow": "={{ $json.workflow }}",
+            "event": "={{ $json.event }}",
+            "actor": "={{ $json.actor }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "from_status": "={{ $json.from_status }}",
+            "to_status": "={{ $json.to_status }}",
+            "detail": "={{ $json.detail }}"
+          },
+          "matchingColumns": [
+            "event_id"
+          ],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_at",
+              "displayName": "event_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_id",
+              "displayName": "rule_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_version",
+              "displayName": "rule_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from_status",
+              "displayName": "from_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "to_status",
+              "displayName": "to_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Restore new cases",
+      "id": "8d98666f-32a5-5466-a1fd-437a3615018b",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $('Match barcode and open case').all().map(item => ({json: item.json.row}));"
+      }
+    },
+    {
+      "name": "Save new cases",
+      "id": "5fa789b8-4882-50cf-844f-a237fe31712a",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "case_id": "={{ $json.case_id }}",
+            "scan_id": "={{ $json.scan_id }}",
+            "barcode": "={{ $json.barcode }}",
+            "serial": "={{ $json.serial }}",
+            "vendor_id": "={{ $json.vendor_id }}",
+            "meter_model": "={{ $json.meter_model }}",
+            "lot": "={{ $json.lot }}",
+            "received_on": "={{ $json.received_on }}",
+            "warranty_from": "={{ $json.warranty_from }}",
+            "warranty_to": "={{ $json.warranty_to }}",
+            "warranty_status": "={{ $json.warranty_status }}",
+            "lookup_status": "={{ $json.lookup_status }}",
+            "case_status": "={{ $json.case_status }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [
+            "case_id"
+          ],
+          "schema": [
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scan_id",
+              "displayName": "scan_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "barcode",
+              "displayName": "barcode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "serial",
+              "displayName": "serial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_id",
+              "displayName": "vendor_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "meter_model",
+              "displayName": "meter_model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lot",
+              "displayName": "lot",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_on",
+              "displayName": "received_on",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "warranty_from",
+              "displayName": "warranty_from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "warranty_to",
+              "displayName": "warranty_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "warranty_status",
+              "displayName": "warranty_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lookup_status",
+              "displayName": "lookup_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_status",
+              "displayName": "case_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run on schedule": {
+      "main": [
+        [
+          {
+            "node": "Read scan inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Read scan inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read scan inbox": {
+      "main": [
+        [
+          {
+            "node": "Read meter register",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read meter register": {
+      "main": [
+        [
+          {
+            "node": "Read existing cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read existing cases": {
+      "main": [
+        [
+          {
+            "node": "Match barcode and open case",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match barcode and open case": {
+      "main": [
+        [
+          {
+            "node": "Prepare intake audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare intake audit": {
+      "main": [
+        [
+          {
+            "node": "Save intake audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save intake audit": {
+      "main": [
+        [
+          {
+            "node": "Restore new cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore new cases": {
+      "main": [
+        [
+          {
+            "node": "Save new cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Bangkok",
+    "executionTimeout": 180,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "tags": []
+}

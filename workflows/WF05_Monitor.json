@@ -1,0 +1,703 @@
+{
+  "name": "Smart Meter WF05 | Monitor",
+  "nodes": [
+    {
+      "name": "Run manually",
+      "id": "262be07f-963b-5a6f-9cea-7143e3faaf62",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Run on schedule",
+      "id": "378e0370-21b5-524c-9d0d-0a1efd838bcc",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        210
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 8 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Read cases for reminders",
+      "id": "5c3be7b0-a3b7-5c1f-8461-5960937c7fb5",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read claim tracking",
+      "executeOnce": true,
+      "id": "04d98819-8087-560c-a59b-7fa1127f94ba",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Claim_Records",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read repair tracking",
+      "executeOnce": true,
+      "id": "3f2c0ea6-25c8-5aa9-9d24-36474bf8369e",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Repair_Records",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read draft tracking",
+      "executeOnce": true,
+      "id": "6b90623e-5589-5c53-9a5f-b24183fe96b1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Dispatch_Batches",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read warranty expiries",
+      "executeOnce": true,
+      "id": "9038e7d7-640b-5acb-ad8a-130afaac8b3f",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Meter_Master",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Read reminder audit",
+      "executeOnce": true,
+      "id": "1b564532-c032-5e04-8bd1-3c3b55a3583b",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Audit_Log",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Build daily reminder",
+      "id": "0cb1d1be-d71a-5f7a-bf7a-a5893716b9f8",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const str = value => String(value ?? '').trim();\nconst upper = value => str(value).toUpperCase();\nconst rows = name => $(name).all().map(item => item.json);\nconst out = value => ({ json: value });\nconst now = new Date().toISOString();\nconst today = $now.setZone('Asia/Bangkok').toISODate();\nfunction iso(value) {\n  const input = str(value);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input)) return '';\n  const parsed = new Date(input + 'T00:00:00Z');\n  return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === input ? input : '';\n}\nconst daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000;\nconst email = value => /^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(str(value));\nconst key = value => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(str(value));\nconst defects = ['DISPLAY_FAILURE','CRACK','BURN_MARK','SEAL_DAMAGE','CORROSION','OTHER','UNKNOWN'];\nfunction log(id, workflow, evt, detail = '', options = {}) {\n  return {event_id: id, event_at: now, case_id: '', workflow, event: evt, actor: 'n8n',\n    rule_id: '', rule_version: '', from_status: '', to_status: '', detail, ...options};\n}\n\nconst eventId = 'WF05-DAILY-' + today;\nif (rows('Read reminder audit').some(row => row.event_id === eventId)) return [];\nconst groups = new Map();\nfunction add(label, value) {\n  const group = groups.get(label) ?? [];\n  group.push(value);\n  groups.set(label,group);\n}\nfor (const row of rows('Read cases for reminders')) {\n  if (!key(row.case_id)) continue;\n  const labels = {REVIEW_INTAKE:'ตรวจทะเบียน/การนำเข้า',WAIT_HUMAN_CONFIRM:'รอเจ้าหน้าที่ยืนยันผลตรวจ',\n    WAIT_APPROVAL:'รออนุมัติ',REVIEW_TECHNICAL:'รอตรวจเพิ่มเติม',REVIEW_DISPOSAL:'รอพิจารณาจำหน่าย',APPROVED_DISPATCH:'อนุมัติแล้ว รอจัดทำร่าง'};\n  if (labels[row.case_status]) add(labels[row.case_status],row.case_id);\n}\nfor (const row of rows('Read draft tracking')) {\n  if (key(row.batch_id) && row.batch_status === 'UPLOADING') add('ตรวจสอบการสร้างไฟล์ใน Drive',row.batch_id);\n}\nfor (const node of ['Read claim tracking','Read repair tracking']) {\n  for (const row of rows(node)) {\n    const id = str(row.claim_id || row.repair_id);\n    if (!key(id) || upper(row.tracking_status) === 'RETURNED' || iso(row.returned_on)) continue;\n    const sent = iso(row.sent_on);\n    const due = iso(row.sla_due_on);\n    if (!sent || upper(row.tracking_status) !== 'SENT') add('รอยืนยันวันส่งจริง',id);\n    else if (!due || due < sent) add('รอตรวจวันครบ SLA',id);\n    else if (today > due) add('เกิน SLA และยังไม่รับคืน',id+' (ครบ '+due+')');\n  }\n}\nfor (const row of rows('Read warranty expiries')) {\n  const expiry = iso(row.warranty_to);\n  const from = iso(row.warranty_from);\n  const days = expiry ? daysBetween(today,expiry) : -1;\n  if (str(row.barcode) && from && from <= today && days >= 0 && days <= 30) add('ประกันหมดภายใน 30 วัน',str(row.barcode)+' ('+expiry+')');\n}\nif (!groups.size) return [];\nconst lines = ['สรุปคิวงาน Smart Meter Prototype วันที่ '+today,'ตรวจรายละเอียดใน Google Sheets',''];\nfor (const [label,ids] of groups) {\n  lines.push(label+' ('+ids.length+')',...ids.slice(0,25));\n  if (ids.length>25) lines.push('มีอีก '+(ids.length-25)+' รายการในชีต');\n  lines.push('');\n}\nreturn [out({subject:'[Smart Meter TEST] สรุปคิวงาน '+today,message:lines.join('\\n'),\n  audit:log(eventId,'WF05','MAIL_RESERVED','Daily digest reserved')})];\n"
+      }
+    },
+    {
+      "name": "Prepare email reservation",
+      "id": "ced0ed4c-8824-51d6-9298-f17bdbf0b48f",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return $('Build daily reminder').all().map(item => ({json: item.json.audit}));"
+      }
+    },
+    {
+      "name": "Reserve daily reminder",
+      "id": "6a127cde-6dbc-5434-99c8-08e447cd24b8",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2400,
+        0
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Audit_Log",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.event_id }}",
+            "event_at": "={{ $json.event_at }}",
+            "case_id": "={{ $json.case_id }}",
+            "workflow": "={{ $json.workflow }}",
+            "event": "={{ $json.event }}",
+            "actor": "={{ $json.actor }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "from_status": "={{ $json.from_status }}",
+            "to_status": "={{ $json.to_status }}",
+            "detail": "={{ $json.detail }}"
+          },
+          "matchingColumns": [
+            "event_id"
+          ],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_at",
+              "displayName": "event_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_id",
+              "displayName": "rule_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_version",
+              "displayName": "rule_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from_status",
+              "displayName": "from_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "to_status",
+              "displayName": "to_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    },
+    {
+      "name": "Send internal reminder",
+      "id": "ff11a091-67e6-5ca3-bd96-c8b1cb0585fd",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "REPLACE_INTERNAL_EMAIL",
+        "subject": "={{ $('Build daily reminder').first().json.subject }}",
+        "emailType": "text",
+        "message": "={{ $('Build daily reminder').first().json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "name": "Mark email accepted",
+      "id": "7c33bedf-6167-5884-8f68-ff2d71ff994e",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const audit = $('Build daily reminder').first().json.audit;\nconst output = $input.first().json;\nif (!output.id) throw new Error('Gmail send result did not include a message ID');\nreturn [{json:{...audit,event_at:new Date().toISOString(),event:'MAIL_ACCEPTED',detail:'Gmail message ID '+output.id}}];\n"
+      }
+    },
+    {
+      "name": "Save email delivery result",
+      "id": "884f85f5-5198-55ad-941e-0dc875d65135",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3120,
+        0
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Audit_Log",
+          "mode": "name"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.event_id }}",
+            "event_at": "={{ $json.event_at }}",
+            "case_id": "={{ $json.case_id }}",
+            "workflow": "={{ $json.workflow }}",
+            "event": "={{ $json.event }}",
+            "actor": "={{ $json.actor }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "from_status": "={{ $json.from_status }}",
+            "to_status": "={{ $json.to_status }}",
+            "detail": "={{ $json.detail }}"
+          },
+          "matchingColumns": [
+            "event_id"
+          ],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_at",
+              "displayName": "event_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_id",
+              "displayName": "rule_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_version",
+              "displayName": "rule_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from_status",
+              "displayName": "from_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "to_status",
+              "displayName": "to_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run on schedule": {
+      "main": [
+        [
+          {
+            "node": "Read cases for reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Read cases for reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read cases for reminders": {
+      "main": [
+        [
+          {
+            "node": "Read claim tracking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read claim tracking": {
+      "main": [
+        [
+          {
+            "node": "Read repair tracking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read repair tracking": {
+      "main": [
+        [
+          {
+            "node": "Read draft tracking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read draft tracking": {
+      "main": [
+        [
+          {
+            "node": "Read warranty expiries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read warranty expiries": {
+      "main": [
+        [
+          {
+            "node": "Read reminder audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read reminder audit": {
+      "main": [
+        [
+          {
+            "node": "Build daily reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build daily reminder": {
+      "main": [
+        [
+          {
+            "node": "Prepare email reservation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare email reservation": {
+      "main": [
+        [
+          {
+            "node": "Reserve daily reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reserve daily reminder": {
+      "main": [
+        [
+          {
+            "node": "Send internal reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send internal reminder": {
+      "main": [
+        [
+          {
+            "node": "Mark email accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark email accepted": {
+      "main": [
+        [
+          {
+            "node": "Save email delivery result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Bangkok",
+    "executionTimeout": 180,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "tags": []
+}
