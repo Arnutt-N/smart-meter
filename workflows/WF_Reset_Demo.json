@@ -1,0 +1,857 @@
+{
+  "id": "ByW5C4KI7sc7nP9K",
+  "name": "Smart Meter | Reset Demo",
+  "active": false,
+  "isArchived": false,
+  "versionId": "a713aafc-a182-4036-8fad-1b04c22b6f3c",
+  "activeVersionId": null,
+  "triggerCount": 0,
+  "nodeCount": 24,
+  "createdAt": "2026-12-06T16:05:26.576Z",
+  "updatedAt": "2026-12-06T16:24:31.670Z",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Asia/Bangkok",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "executionTimeout": 120
+  },
+  "tags": [],
+  "parentFolderId": null,
+  "description": "Reset demo data in Smart_Meter_Mock_Data Google Sheet back to initial state for booth demos.",
+  "scopes": [
+    "execution:delete",
+    "execution:list",
+    "execution:read",
+    "execution:reveal",
+    "workflow:create",
+    "workflow:delete",
+    "workflow:disableRedaction",
+    "workflow:enableRedaction",
+    "workflow:execute",
+    "workflow:execute-chat",
+    "workflow:export",
+    "workflow:import",
+    "workflow:list",
+    "workflow:move",
+    "workflow:publish",
+    "workflow:read",
+    "workflow:share",
+    "workflow:unpublish",
+    "workflow:unshare",
+    "workflow:update"
+  ],
+  "canExecute": true,
+  "connections": {
+    "Read DEMO_RESET": {
+      "main": [
+        [
+          {
+            "node": "Read Inspection_Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Inspection_Log": {
+      "main": [
+        [
+          {
+            "node": "Read Scan_Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Scan_Inbox": {
+      "main": [
+        [
+          {
+            "node": "Read Claim_Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Claim_Records": {
+      "main": [
+        [
+          {
+            "node": "Read Repair_Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Repair_Records": {
+      "main": [
+        [
+          {
+            "node": "Read Audit_Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "PRESET_TRIGGERS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PRESET_TRIGGERS": {
+      "main": [
+        [
+          {
+            "node": "Read DEMO_RESET",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Audit_Log": {
+      "main": [
+        [
+          {
+            "node": "Plan Reset Operations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Reset Operations": {
+      "main": [
+        [
+          {
+            "node": "Split Inspection Updates",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Inspection Deletes",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Scan Deletes",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Claim Deletes",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Repair Deletes",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Audit Deletes",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Audit Reseeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Inspection Updates": {
+      "main": [
+        [
+          {
+            "node": "Write Inspection_Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Inspection_Log": {
+      "main": [
+        [
+          {
+            "node": "Reset Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Inspection Deletes": {
+      "main": [
+        [
+          {
+            "node": "Delete Inspection_Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Scan Deletes": {
+      "main": [
+        [
+          {
+            "node": "Delete Scan_Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Claim Deletes": {
+      "main": [
+        [
+          {
+            "node": "Delete Claim_Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Repair Deletes": {
+      "main": [
+        [
+          {
+            "node": "Delete Repair_Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Audit Deletes": {
+      "main": [
+        [
+          {
+            "node": "Delete Audit_Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Audit Reseeds": {
+      "main": [
+        [
+          {
+            "node": "Reseed Audit_Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "id": "181c561d-77be-488f-8cb9-415ad3595b5b",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        576
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "64071239-3765-4523-8f37-ec6ee18ef5d0",
+      "name": "Read DEMO_RESET",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        640,
+        300
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "DEMO_RESET"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "fc3f9d8c-3f63-4e94-9bdb-d09470f68546",
+      "name": "Read Inspection_Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        860,
+        300
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Inspection_Log"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "7923e9a7-62e8-4247-84ac-2fbd723a656b",
+      "name": "Read Scan_Inbox",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1080,
+        300
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Scan_Inbox"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "8dea4a8c-f7f6-4f44-b4a5-f817a450cfae",
+      "name": "Read Claim_Records",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1300,
+        300
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Claim_Records"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "09075519-a1c0-4c1a-8e45-f1bfc9138305",
+      "name": "Read Repair_Records",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1520,
+        300
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Repair_Records"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "91bd37ba-e816-4d87-8551-e9e115ba11d9",
+      "name": "Read Audit_Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1740,
+        300
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Audit_Log"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "d3a1e868-e537-4c90-b067-5f39222612ca",
+      "name": "Write Inspection_Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2420,
+        100
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "case_id"
+          ],
+          "value": {},
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": []
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "operation": "appendOrUpdate",
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Inspection_Log"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "6051e2bc-2f82-4b3b-a268-a4dd6ab1f9e0",
+      "name": "Delete Inspection_Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2420,
+        260
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "numberToDelete": 1,
+        "operation": "delete",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Inspection_Log"
+        },
+        "startIndex": "={{ $json.row_number }}",
+        "toDelete": "rows"
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "161f86a6-cb84-452f-92b1-09d563e98f1d",
+      "name": "Delete Scan_Inbox",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2420,
+        400
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "numberToDelete": 1,
+        "operation": "delete",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Scan_Inbox"
+        },
+        "startIndex": "={{ $json.row_number }}",
+        "toDelete": "rows"
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "c0fcd128-769e-4eb9-b12c-5d2f0e310f9b",
+      "name": "Delete Claim_Records",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2420,
+        540
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "numberToDelete": 1,
+        "operation": "delete",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Claim_Records"
+        },
+        "startIndex": "={{ $json.row_number }}",
+        "toDelete": "rows"
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "2b798d88-2926-4166-8dae-609dcf7ebb9e",
+      "name": "Delete Repair_Records",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2420,
+        680
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "numberToDelete": 1,
+        "operation": "delete",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Repair_Records"
+        },
+        "startIndex": "={{ $json.row_number }}",
+        "toDelete": "rows"
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "00c3a453-2ea6-45f2-9fb8-9d90a075a016",
+      "name": "Delete Audit_Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2420,
+        820
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "numberToDelete": 1,
+        "operation": "delete",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Audit_Log"
+        },
+        "startIndex": "={{ $json.row_number }}",
+        "toDelete": "rows"
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "79d77eb0-a774-4b43-a86d-a636a7fc1258",
+      "name": "Reseed Audit_Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2420,
+        960
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "event_id"
+          ],
+          "value": {},
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": []
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "operation": "appendOrUpdate",
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Audit_Log"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "3bf720a0-6584-4fb2-937e-bc1224c167a4",
+      "name": "PRESET_TRIGGERS",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "preset-triggers-flag",
+              "name": "PRESET_TRIGGERS",
+              "type": "boolean",
+              "value": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "27d0fdda-07fe-49f2-8a97-cc448c481fad",
+      "name": "Plan Reset Operations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const str = v => String(v ?? '').trim();\nconst nowIso = new Date().toISOString();\nconst presetItem = $('PRESET_TRIGGERS').first()?.json || {};\nconst presetTriggers = presetItem.PRESET_TRIGGERS === true || str(presetItem.PRESET_TRIGGERS).toLowerCase() === 'true';\n\nconst HEADERS_53 = [\n  'case_id','scan_id','barcode','serial','vendor_id','meter_model','lot','received_on',\n  'warranty_from','warranty_to','warranty_status','lookup_status','case_status','photo_file_id',\n  'inspection_ready','ai_status','ai_serial','ai_defect','ai_burn','ai_seal','ai_image_quality',\n  'ai_technical_test_required','ai_human_review_required','ai_reason','ai_model','ai_photo_file_id',\n  'ai_checked_at','reviewer_email','human_defect','human_seal','human_burn','human_impact',\n  'human_water','technical_test_confirmed','evidence_complete','repairable','human_notes',\n  'human_confirmed','proposed_route','decision_reason','rule_id','rule_version','rule_source',\n  'decision_signature','approver_email','approval_note','approval_action','approval_issue',\n  'approved_route','approved_by','approved_at','batch_id','updated_at'\n];\n\nconst demoResetRaw = $('Read DEMO_RESET').all().map(i => i.json || {});\nconst inspectionRows = $('Read Inspection_Log').all().map(i => i.json || {}).filter(r => str(r.case_id));\nconst scanRows = $('Read Scan_Inbox').all().map(i => i.json || {}).filter(r => str(r.scan_id));\nconst claimRows = $('Read Claim_Records').all().map(i => i.json || {}).filter(r => str(r.case_id) || str(r.claim_id));\nconst repairRows = $('Read Repair_Records').all().map(i => i.json || {}).filter(r => str(r.case_id) || str(r.repair_id));\nconst auditRows = $('Read Audit_Log').all().map(i => i.json || {}).filter(r => str(r.event_id));\n\nconst snapshotRows = [];\nlet colKeyMap = null;\nfor (const r of demoResetRaw) {\n  const keys = Object.keys(r).filter(k => k !== 'row_number');\n  if (!colKeyMap) {\n    const map = {};\n    for (const k of keys) {\n      const val = str(r[k]);\n      if (HEADERS_53.includes(val)) {\n        map[val] = k;\n      }\n    }\n    if (map.case_id && map.scan_id) {\n      colKeyMap = map;\n      continue;\n    }\n    // Also check if row 1 itself was already the header (unlikely for DEMO_RESET, but safe)\n    if (r.case_id !== undefined && r.scan_id !== undefined && /^SM-DEMO-0[2-6]$/.test(str(r.case_id))) {\n      colKeyMap = {};\n      for (const h of HEADERS_53) colKeyMap[h] = h;\n    } else {\n      continue;\n    }\n  }\n  const c0 = str(r[colKeyMap.case_id]);\n  if (!c0 || c0.startsWith('[')) break;\n  if (/^SM-DEMO-0[2-6]$/.test(c0)) {\n    const rowObj = {};\n    for (const colName of HEADERS_53) {\n      const k = colKeyMap[colName];\n      let val = k !== undefined ? r[k] : '';\n      if (colName === 'barcode' && val !== '' && val !== null && val !== undefined) {\n        val = String(val);\n      }\n      rowObj[colName] = val ?? '';\n    }\n    if (presetTriggers && ['SM-DEMO-02', 'SM-DEMO-03', 'SM-DEMO-04'].includes(c0)) {\n      rowObj.human_confirmed = 'YES';\n    }\n    rowObj.updated_at = nowIso;\n    snapshotRows.push(rowObj);\n  }\n}\n\nif (snapshotRows.length !== 5) {\n  throw new Error('Expected 5 snapshot rows (SM-DEMO-02..06) from DEMO_RESET, found ' + snapshotRows.length);\n}\n\nconst CLEAR_FIELDS = [\n  'photo_file_id','inspection_ready','ai_status','ai_serial','ai_defect','ai_burn','ai_seal',\n  'ai_image_quality','ai_technical_test_required','ai_human_review_required','ai_reason','ai_model',\n  'ai_photo_file_id','ai_checked_at','proposed_route','decision_reason','rule_id','rule_version',\n  'rule_source','decision_signature','approver_email','approval_note','approval_action',\n  'approval_issue','approved_route','approved_by','approved_at','batch_id'\n];\n\nconst t001t002Rows = [];\nfor (const r of inspectionRows) {\n  const cid = str(r.case_id);\n  if (cid === 'SM-T001' || cid === 'SM-T002') {\n    const out = {};\n    for (const col of HEADERS_53) {\n      out[col] = r[col] ?? '';\n    }\n    out.case_status = 'WAIT_HUMAN_CONFIRM';\n    out.human_confirmed = 'YES';\n    out.updated_at = nowIso;\n    for (const cf of CLEAR_FIELDS) {\n      out[cf] = '';\n    }\n    t001t002Rows.push(out);\n  }\n}\n\nconst inspectionUpdates = [...snapshotRows, ...t001t002Rows];\nfor (const u of inspectionUpdates) {\n  const cid = str(u.case_id);\n  if (!/^SM-DEMO-0[2-6]$/.test(cid) && cid !== 'SM-T001' && cid !== 'SM-T002') {\n    throw new Error('Safety block: refusing to update Inspection_Log row ' + cid);\n  }\n}\n\nconst inspectionDeletes = inspectionRows\n  .filter(r => {\n    const cid = str(r.case_id);\n    return cid.startsWith('SM-DEMO-') && !/^SM-DEMO-0[2-6]$/.test(cid);\n  })\n  .map(r => ({ case_id: str(r.case_id), row_number: Number(r.row_number) }))\n  .filter(r => Number.isFinite(r.row_number) && r.row_number >= 2)\n  .sort((a, b) => b.row_number - a.row_number);\n\nconst scanDeletes = scanRows\n  .filter(r => str(r.scan_id) === 'DEMO-01')\n  .map(r => ({ scan_id: str(r.scan_id), row_number: Number(r.row_number) }))\n  .filter(r => Number.isFinite(r.row_number) && r.row_number >= 2)\n  .sort((a, b) => b.row_number - a.row_number);\n\nconst claimDeletes = claimRows\n  .filter(r => str(r.case_id).startsWith('SM-DEMO-') || str(r.claim_id).startsWith('CL-SM-DEMO-'))\n  .map(r => ({ case_id: str(r.case_id), claim_id: str(r.claim_id), row_number: Number(r.row_number) }))\n  .filter(r => Number.isFinite(r.row_number) && r.row_number >= 2)\n  .sort((a, b) => b.row_number - a.row_number);\n\nconst repairDeletes = repairRows\n  .filter(r => str(r.case_id).startsWith('SM-DEMO-') || str(r.repair_id).startsWith('RP-SM-DEMO-'))\n  .map(r => ({ case_id: str(r.case_id), repair_id: str(r.repair_id), row_number: Number(r.row_number) }))\n  .filter(r => Number.isFinite(r.row_number) && r.row_number >= 2)\n  .sort((a, b) => b.row_number - a.row_number);\n\nconst KEEP_AUDIT = new Set([\n  'SM-DEMO-02-INTAKE','SM-DEMO-03-INTAKE','SM-DEMO-04-INTAKE','SM-DEMO-05-INTAKE','SM-DEMO-06-INTAKE',\n  'SM-DEMO-05-PRESET-PROPOSAL_READY','SM-DEMO-06-PRESET-PROPOSAL_READY'\n]);\n\nconst auditDeletes = auditRows\n  .filter(r => {\n    const eid = str(r.event_id);\n    if (eid.startsWith('SM-T001-PILOT-') || eid.startsWith('SM-T002-PILOT-')) return true;\n    if (eid.startsWith('SM-DEMO-') && !KEEP_AUDIT.has(eid)) return true;\n    return false;\n  })\n  .map(r => ({ event_id: str(r.event_id), row_number: Number(r.row_number) }))\n  .filter(r => Number.isFinite(r.row_number) && r.row_number >= 2)\n  .sort((a, b) => b.row_number - a.row_number);\n\nconst existingAuditIds = new Set(auditRows.map(r => str(r.event_id)));\nconst auditReseeds = [];\nfor (const num of ['02','03','04','05','06']) {\n  const eid = 'SM-DEMO-' + num + '-INTAKE';\n  if (!existingAuditIds.has(eid)) {\n    auditReseeds.push({\n      event_id: eid,\n      case_id: 'SM-DEMO-' + num,\n      event: 'INTAKE',\n      actor: 'n8n',\n      from_status: '',\n      to_status: 'WAIT_HUMAN_CONFIRM',\n      detail: 'FOUND',\n      event_at: '2026-12-06T16:00:00.000Z',\n    });\n  }\n}\n\nreturn [{\n  json: {\n    presetTriggers,\n    inspectionUpdates,\n    inspectionDeletes,\n    scanDeletes,\n    claimDeletes,\n    repairDeletes,\n    auditDeletes,\n    auditReseeds,\n    t001t002Reset: t001t002Rows.length === 2,\n    skippedOrBlocked: [],\n  }\n}];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "301d998b-7590-4c2c-a2ed-eb0c7ff74e75",
+      "name": "Split Inspection Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        100
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Plan Reset Operations').first().json.inspectionUpdates || [];\nreturn rows.map(r => ({ json: r }));"
+      }
+    },
+    {
+      "id": "d2d4a48e-e4dc-4899-8a70-5e3a70954f71",
+      "name": "Reset Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2680,
+        100
+      ],
+      "parameters": {
+        "jsCode": "const plan = $('Plan Reset Operations').first().json;\nreturn [{\n  json: {\n    presetTriggers: plan.presetTriggers,\n    inspectionUpdated: (plan.inspectionUpdates || []).map(r => r.case_id),\n    inspectionDeleted: (plan.inspectionDeletes || []).map(r => r.case_id),\n    scanInboxDeleted: (plan.scanDeletes || []).map(r => r.scan_id),\n    claimsDeleted: (plan.claimDeletes || []).map(r => r.claim_id || r.case_id),\n    repairsDeleted: (plan.repairDeletes || []).map(r => r.repair_id || r.case_id),\n    auditDeleted: (plan.auditDeletes || []).map(r => r.event_id),\n    auditReseeded: (plan.auditReseeds || []).map(r => r.event_id),\n    t001t002Reset: plan.t001t002Reset,\n    skippedOrBlocked: plan.skippedOrBlocked,\n    message: 'รีเซ็ตข้อมูลสาธิตเรียบร้อย พร้อมกด Execute ที่ workflow หลักแล้ว',\n  }\n}];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "8cc3ca44-6c72-4ad3-a247-9e7781501a36",
+      "name": "Split Inspection Deletes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Plan Reset Operations').first().json.inspectionDeletes || [];\nreturn rows.map(r => ({ json: r }));"
+      }
+    },
+    {
+      "id": "f292fa43-5721-4391-8e36-11ed9dad27d9",
+      "name": "Split Scan Deletes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        400
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Plan Reset Operations').first().json.scanDeletes || [];\nreturn rows.map(r => ({ json: r }));"
+      }
+    },
+    {
+      "id": "8678fc24-027a-4e20-ac6f-2783b76fca1d",
+      "name": "Split Claim Deletes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        540
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Plan Reset Operations').first().json.claimDeletes || [];\nreturn rows.map(r => ({ json: r }));"
+      }
+    },
+    {
+      "id": "324c6fcd-9d13-46c0-8a14-43f27a213bc8",
+      "name": "Split Repair Deletes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        680
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Plan Reset Operations').first().json.repairDeletes || [];\nreturn rows.map(r => ({ json: r }));"
+      }
+    },
+    {
+      "id": "fbc2e633-ad0a-42b7-8ebc-71ebc9fc57bf",
+      "name": "Split Audit Deletes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        820
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Plan Reset Operations').first().json.auditDeletes || [];\nreturn rows.map(r => ({ json: r }));"
+      }
+    },
+    {
+      "id": "2bd6ccaa-f46a-4af3-a397-bee560db74f1",
+      "name": "Split Audit Reseeds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        960
+      ],
+      "parameters": {
+        "jsCode": "const rows = $('Plan Reset Operations').first().json.auditReseeds || [];\nreturn rows.map(r => ({ json: r }));"
+      }
+    }
+  ],
+  "nodeGroups": [],
+  "activeVersion": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  }
+}
