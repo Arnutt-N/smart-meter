@@ -1,0 +1,2694 @@
+{
+  "name": "Smart Meter Pilot | Main v2",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "2119781335",
+          "mode": "list",
+          "cachedResultName": "Scan_Inbox"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000001",
+      "name": "Watch scan inbox",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "x9rT3YoFHeSJvEgN",
+          "name": "Google Sheets Trigger account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "a1000001-0001-4000-8000-000000000002",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Scan_Inbox",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000003",
+      "name": "Read scan inbox",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        256,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Meter_Master",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000004",
+      "name": "Read meter register",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0001-4000-8000-000000000005",
+      "name": "Read existing cases",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        736,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const str = value => String(value ?? '').trim();\nconst rows = name => $(name).all().map(item => item.json);\nconst out = value => ({ json: value });\nconst now = new Date().toISOString();\nconst today = $now.setZone('Asia/Bangkok').toISODate();\nfunction iso(value) {\n  const input = str(value);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input)) return '';\n  const parsed = new Date(input + 'T00:00:00Z');\n  return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === input ? input : '';\n}\nconst key = value => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(str(value));\nfunction log(id, workflow, evt, detail = '', options = {}) {\n  return {event_id: id, event_at: now, case_id: '', workflow, event: evt, actor: 'n8n',\n    rule_id: '', rule_version: '', from_status: '', to_status: '', detail, ...options};\n}\n\nconst scans = rows('Read scan inbox').filter(row => key(row.scan_id) && str(row.scan_id).length <= 48);\nconst master = rows('Read meter register');\nconst existing = new Set(rows('Read existing cases').map(row => str(row.case_id)));\nconst scanCounts = new Map();\nfor (const scan of scans) scanCounts.set(str(scan.scan_id), (scanCounts.get(str(scan.scan_id)) || 0) + 1);\nconst result = [];\nfor (const scan of scans) {\n  const scanId = str(scan.scan_id);\n  const caseId = 'SM-' + scanId;\n  if (existing.has(caseId)) continue;\n  existing.add(caseId);\n  const barcode = str(scan.barcode);\n  const received = iso(scan.received_on);\n  const validBarcode = typeof scan.barcode === 'string' && barcode.length > 0 && barcode.length <= 128 && !/[\\u0000-\\u001f\\u007f]/.test(barcode);\n  const matches = validBarcode ? master.filter(row => typeof row.barcode === 'string' && str(row.barcode) === barcode) : [];\n  const meter = matches.length === 1 ? matches[0] : {};\n  const from = iso(meter.warranty_from);\n  const to = iso(meter.warranty_to);\n  let lookup = 'FOUND';\n  if (scanCounts.get(scanId) > 1) lookup = 'DUPLICATE_SCAN_ID';\n  else if (!validBarcode) lookup = 'INVALID_BARCODE_TEXT';\n  else if (!received || received > today) lookup = 'INVALID_INTAKE_DATE';\n  else if (!matches.length) lookup = 'REGISTER_NOT_FOUND';\n  else if (matches.length > 1) lookup = 'DUPLICATE_BARCODE';\n  else if (!from || !to || from > to || received < from || !key(meter.vendor_id) || !str(meter.meter_model) || !str(meter.serial)) lookup = 'INVALID_REGISTER_OR_WARRANTY';\n  // Pilot (no-photo): FOUND cases go straight to WAIT_HUMAN_CONFIRM.\n  const state = lookup === 'FOUND' ? 'WAIT_HUMAN_CONFIRM' : 'REVIEW_INTAKE';\n  const row = {case_id: caseId, scan_id: scanId, barcode, serial: str(meter.serial), vendor_id: str(meter.vendor_id),\n    meter_model: str(meter.meter_model), lot: str(meter.lot), received_on: received, warranty_from: from, warranty_to: to,\n    warranty_status: lookup === 'FOUND' ? (received <= to ? 'ACTIVE' : 'EXPIRED') : 'UNKNOWN',\n    lookup_status: lookup, case_status: state, updated_at: now};\n  result.push(out({row, audit: log(caseId + '-INTAKE', 'PILOT', 'INTAKE', lookup, {case_id: caseId, to_status: state})}));\n  if (result.length === 25) break;\n}\nreturn result;\n"
+      },
+      "id": "a1000001-0001-4000-8000-000000000006",
+      "name": "Match barcode and open case",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Match barcode and open case').all().map(item => ({json: item.json.audit}));"
+      },
+      "id": "a1000001-0001-4000-8000-000000000007",
+      "name": "Prepare intake audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Audit_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.event_id }}",
+            "event_at": "={{ $json.event_at }}",
+            "case_id": "={{ $json.case_id }}",
+            "workflow": "={{ $json.workflow }}",
+            "event": "={{ $json.event }}",
+            "actor": "={{ $json.actor }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "from_status": "={{ $json.from_status }}",
+            "to_status": "={{ $json.to_status }}",
+            "detail": "={{ $json.detail }}"
+          },
+          "matchingColumns": [
+            "event_id"
+          ],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_at",
+              "displayName": "event_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_id",
+              "displayName": "rule_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_version",
+              "displayName": "rule_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from_status",
+              "displayName": "from_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "to_status",
+              "displayName": "to_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000008",
+      "name": "Save intake audit",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1456,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Match barcode and open case').all().map(item => ({json: item.json.row}));"
+      },
+      "id": "a1000001-0001-4000-8000-000000000009",
+      "name": "Restore new cases",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "case_id": "={{ $json.case_id }}",
+            "scan_id": "={{ $json.scan_id }}",
+            "barcode": "={{ $json.barcode }}",
+            "serial": "={{ $json.serial }}",
+            "vendor_id": "={{ $json.vendor_id }}",
+            "meter_model": "={{ $json.meter_model }}",
+            "lot": "={{ $json.lot }}",
+            "received_on": "={{ $json.received_on }}",
+            "warranty_from": "={{ $json.warranty_from }}",
+            "warranty_to": "={{ $json.warranty_to }}",
+            "warranty_status": "={{ $json.warranty_status }}",
+            "lookup_status": "={{ $json.lookup_status }}",
+            "case_status": "={{ $json.case_status }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [
+            "case_id"
+          ],
+          "schema": [
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scan_id",
+              "displayName": "scan_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "barcode",
+              "displayName": "barcode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "serial",
+              "displayName": "serial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_id",
+              "displayName": "vendor_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "meter_model",
+              "displayName": "meter_model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lot",
+              "displayName": "lot",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_on",
+              "displayName": "received_on",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "warranty_from",
+              "displayName": "warranty_from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "warranty_to",
+              "displayName": "warranty_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "warranty_status",
+              "displayName": "warranty_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lookup_status",
+              "displayName": "lookup_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_status",
+              "displayName": "case_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "a1000001-0001-4000-8000-000000000010",
+      "name": "Save new cases",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1936,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "2049838643",
+          "mode": "list",
+          "cachedResultName": "Inspection_Log"
+        },
+        "event": "rowUpdate",
+        "options": {
+          "columnsToWatch": [
+            "human_confirmed",
+            "approval_action"
+          ]
+        }
+      },
+      "id": "b2000001-0001-4000-8000-000000000001",
+      "name": "Watch inspection log",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        544
+      ],
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "x9rT3YoFHeSJvEgN",
+          "name": "Google Sheets Trigger account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0001-4000-8000-000000000002",
+      "name": "Read cases for screening",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        256,
+        544
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Warranty_Rules",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0001-4000-8000-000000000003",
+      "name": "Read warranty rules",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        544
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Vendor_Master",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0001-4000-8000-000000000004",
+      "name": "Read vendor directory",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        736,
+        544
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cost-effective & fast GA model for Thai structured screening.\n// Updated per Google AI Studio API guidance (gemini-2.5-flash-lite retired for new users).\nconst model = 'gemini-3.5-flash-lite';\n\nconst str = value => String(value ?? '').trim();\nconst upper = value => str(value).toUpperCase();\nconst rows = name => $(name).all().map(item => item.json);\nconst out = value => ({ json: value });\nconst now = new Date().toISOString();\nfunction iso(value) {\n  const input = str(value);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input)) return '';\n  const parsed = new Date(input + 'T00:00:00Z');\n  return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === input ? input : '';\n}\nconst email = value => /^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(str(value));\nconst key = value => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(str(value));\nconst defects = ['DISPLAY_FAILURE','CRACK','BURN_MARK','SEAL_DAMAGE','CORROSION','OTHER','UNKNOWN'];\nfunction log(id, workflow, evt, detail = '', options = {}) {\n  return {event_id: id, event_at: now, case_id: '', workflow, event: evt, actor: 'n8n',\n    rule_id: '', rule_version: '', from_status: '', to_status: '', detail, ...options};\n}\n\nconst rules = rows('Read warranty rules');\nconst vendors = rows('Read vendor directory');\n\nfunction vendorName(vendorId) {\n  const match = vendors.find(v => str(v.vendor_id) === str(vendorId) && upper(v.enabled) === 'YES');\n  return match ? str(match.vendor_name) : str(vendorId);\n}\n\nfunction evaluateRule(row) {\n  const date = iso(row.received_on);\n  const baseRules = rules.filter(rule => upper(rule.enabled) === 'YES' &&\n    str(rule.vendor_id) === str(row.vendor_id) && str(rule.meter_model) === str(row.meter_model));\n  const applicable = baseRules.filter(rule => {\n    const from = iso(rule.effective_from);\n    const to = iso(rule.effective_to);\n    return date && from && from <= date && (!str(rule.effective_to) || (to && date <= to));\n  });\n  const rule = applicable.length === 1 ? applicable[0] : {};\n  const meta = {\n    rule_id: str(rule.rule_id),\n    rule_version: str(rule.rule_version),\n    rule_source: str(rule.source_ref),\n    covered_defects: str(rule.covered_defects),\n    excluded_defects: str(rule.excluded_defects),\n    applicable_rule_count: applicable.length,\n    claim_eligible_by_hard_rules: false\n  };\n  const hint = (route, reason, eligible = false) => ({...meta, claim_eligible_by_hard_rules: eligible, hint_route: route, hint_reason: reason});\n  if (row.lookup_status !== 'FOUND' || !['ACTIVE','EXPIRED'].includes(row.warranty_status)) return hint('FORWARD', 'REGISTER_OR_WARRANTY_UNKNOWN');\n  const defect = upper(row.human_defect);\n  if (!defects.includes(defect) || defect === 'UNKNOWN' || upper(row.evidence_complete) !== 'YES') return hint('FORWARD', 'INCOMPLETE_EVIDENCE');\n  if (upper(row.human_seal) !== 'INTACT' || [row.human_burn, row.human_impact, row.human_water].some(v => upper(v) !== 'NO')) {\n    return hint('REJECT', 'EXCLUSION_CONDITION_DETECTED');\n  }\n  if (row.warranty_status === 'EXPIRED') {\n    if (upper(row.repairable) === 'YES') return hint('FORWARD', 'EXPIRED_REPAIRABLE');\n    if (upper(row.repairable) === 'NO') return hint('REJECT', 'EXPIRED_NOT_REPAIRABLE');\n    return hint('FORWARD', 'REPAIRABILITY_UNCONFIRMED');\n  }\n  if (applicable.length !== 1 || !key(rule.rule_id) || !str(rule.rule_version) || !str(rule.source_ref)) return hint('FORWARD', 'MISSING_OR_CONFLICTING_RULE');\n  const covered = str(rule.covered_defects).split('|').map(upper).filter(Boolean);\n  const excluded = str(rule.excluded_defects).split('|').map(upper).filter(Boolean);\n  if (!covered.length || [...covered, ...excluded].some(v => !defects.includes(v) || v === 'UNKNOWN')) return hint('FORWARD', 'INVALID_RULE_DEFECTS');\n  if (excluded.includes(defect)) return hint('REJECT', 'EXCLUDED_BY_CONTRACT');\n  if (!covered.includes(defect)) return hint('FORWARD', 'OUTSIDE_COVERED_DEFECTS');\n  return hint('CLAIM', 'ACTIVE_COVERED_EVIDENCE_COMPLETE', true);\n}\n\nconst schema = {\n  type: 'object',\n  properties: {\n    decision: {\n      type: 'string',\n      enum: ['CLAIM', 'FORWARD', 'REJECT'],\n      description: 'CLAIM = เคลมผู้ขาย, FORWARD = ส่งต่อซ่อมภายในหรือตรวจเทคนิคเพิ่ม, REJECT = ปฏิเสธเคลม/พิจารณาจำหน่าย'\n    },\n    confidence: { type: 'string', enum: ['high', 'medium', 'low'] },\n    reason_th: { type: 'string', description: 'เหตุผลภาษาไทยกระชับ ไม่เกิน 250 ตัวอักษร อ้างอิงสถานะประกัน กฎ และอาการ' }\n  },\n  required: ['decision', 'confidence', 'reason_th']\n};\n\nconst systemPrompt = [\n  'คุณคือผู้ช่วยคัดกรองมิเตอร์ไฟฟ้า Smart Meter (เฟส Pilot ไม่มีรูปภาพ)',\n  'วิเคราะห์ข้อมูลทะเบียน สถานะประกัน กฎสัญญา (Warranty_Rules) และเงื่อนไข/หมายเหตุที่เจ้าหน้าที่กรอก แล้วคัดกรองเป็น 1 ใน 3 กลุ่มเท่านั้น:',\n  '1. CLAIM (เคลม): ประกัน ACTIVE + พบกฎสัญญา 1 ฉบับชัดเจน + อาการอยู่ใน covered_defects และไม่อยู่ใน excluded_defects + ซีล INTACT + ไม่มีรอยไหม้/กระแทก/น้ำเข้า + หลักฐานครบ',\n  '2. FORWARD (ส่งต่อ): หมดประกันแต่ซ่อมได้ (repairable=YES) หรือหลักฐานไม่ครบ/กฎไม่ชัด/ต้องตรวจเทคนิคเพิ่ม',\n  '3. REJECT (ปฏิเสธ): หมดประกันและซ่อมไม่ได้ (repairable=NO) หรือเข้าข่ายข้อยกเว้นประกันชัดเจน (ซีลเสียหาย/รอยไหม้/กระแทก/น้ำเข้า/อยู่ใน excluded_defects)',\n  'ห้ามเปลี่ยนข้อเท็จจริงเรื่องวันประกันที่ระบบคำนวณมาให้ ให้ตอบเป็น JSON ตาม Schema เท่านั้น'\n].join('\\n');\n\nconst evidenceFields = ['reviewer_email','human_defect','human_seal','human_burn','human_impact','human_water','technical_test_confirmed','evidence_complete','repairable','human_notes'];\nconst approvalActions = ['APPROVE', 'APPROVE_CLAIM', 'APPROVE_FORWARD', 'APPROVE_REJECT', 'RETURN'];\nconst result = [];\nlet screenCount = 0;\n\nfor (const item of rows('Read cases for screening')) {\n  const caseId = str(item.case_id);\n  const previous = str(item.case_status);\n  if (!key(caseId) || !['WAIT_HUMAN_CONFIRM','WAIT_APPROVAL'].includes(previous)) continue;\n\n  const actor = str(item.reviewer_email);\n  const hasConfirmFlag = upper(item.human_confirmed) === 'YES';\n  const hasDefectOrNotes = (defects.includes(upper(item.human_defect)) && upper(item.human_defect) !== 'UNKNOWN') || str(item.human_notes).length > 0;\n  const confirmedValid = hasConfirmFlag && email(actor) && hasDefectOrNotes;\n  const ruleEval = evaluateRule(item);\n  const inputSig = JSON.stringify([ruleEval.rule_id, ruleEval.rule_version, ruleEval.hint_route, ...evidenceFields.map(f => str(item[f]))]);\n\n  // 1) Mandatory validation feedback for WAIT_HUMAN_CONFIRM when human_confirmed=YES but required fields missing\n  if (previous === 'WAIT_HUMAN_CONFIRM' && hasConfirmFlag && !confirmedValid) {\n    const issue = !email(actor) ? 'MISSING_OR_INVALID_REVIEWER_EMAIL' : 'MISSING_DEFECT_OR_NOTES';\n    const row = {\n      case_id: caseId, case_status: 'WAIT_HUMAN_CONFIRM', approved_route: '', approved_by: '', approved_at: '',\n      approval_action: '', human_confirmed: '', approval_issue: issue, updated_at: now\n    };\n    result.push(out({\n      mode: 'APPROVE',\n      notifyLine: false,\n      row,\n      audit: log(caseId + '-PILOT-' + String($execution.id) + '-VAL', 'PILOT', 'SCREENING_VALIDATION_FAILED', issue, {\n        case_id: caseId, actor: actor || 'n8n', from_status: previous, to_status: previous\n      }),\n      claimRow: null,\n      repairRow: null\n    }));\n    if (result.length >= 25) break;\n    continue;\n  }\n\n  // 2) New screening or refreshed evidence while waiting approval\n  const needsScreen = (previous === 'WAIT_HUMAN_CONFIRM' && confirmedValid) ||\n    (previous === 'WAIT_APPROVAL' && confirmedValid && str(item.decision_signature) && inputSig !== str(item.decision_signature));\n\n  if (needsScreen) {\n    if (screenCount >= 10) continue;\n    screenCount++;\n    // PII-free payload: do NOT include reviewer_email or approver_email\n    const caseSummary = {\n      case_id: caseId,\n      vendor_id: str(item.vendor_id),\n      meter_model: str(item.meter_model),\n      received_on: str(item.received_on),\n      warranty_from: str(item.warranty_from),\n      warranty_to: str(item.warranty_to),\n      warranty_status: str(item.warranty_status),\n      lookup_status: str(item.lookup_status),\n      rule_check: ruleEval,\n      human_criteria: {\n        human_defect: str(item.human_defect),\n        human_seal: str(item.human_seal),\n        human_burn: str(item.human_burn),\n        human_impact: str(item.human_impact),\n        human_water: str(item.human_water),\n        technical_test_confirmed: str(item.technical_test_confirmed),\n        evidence_complete: str(item.evidence_complete),\n        repairable: str(item.repairable),\n        human_notes: str(item.human_notes)\n      }\n    };\n    const payload = {\n      contents: [{ role: 'user', parts: [{ text: systemPrompt + '\\n\\nข้อมูลเคส:\\n' + JSON.stringify(caseSummary, null, 2) }] }],\n      generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, temperature: 0.1, maxOutputTokens: 512 }\n    };\n    const promptText = systemPrompt + '\\n\\nข้อมูลเคส:\\n' + JSON.stringify(caseSummary, null, 2) + '\\n\\nตอบเป็น JSON เท่านั้น: {\"decision\":\"CLAIM|FORWARD|REJECT\",\"confidence\":\"high|medium|low\",\"reason_th\":\"เหตุผลภาษาไทยสั้นกระชับ\"}';\n    const hasClearExclusion = upper(item.human_burn) === 'YES' || upper(item.human_water) === 'YES' || upper(item.human_seal) === 'BROKEN' || upper(item.human_impact) === 'YES';\n    const isDeterministicRule = upper(item.warranty_status) !== 'ACTIVE' || upper(item.lookup_status) !== 'FOUND' || upper(item.evidence_complete) === 'NO' || hasClearExclusion;\n    const needsAiReview = !isDeterministicRule;\n    result.push(out({\n      mode: 'SCREEN',\n      model,\n      promptText,\n      needsAiReview,\n      payload,\n      case_id: caseId,\n      meter_model: str(item.meter_model),\n      warranty_status: str(item.warranty_status),\n      lookup_status: str(item.lookup_status),\n      previous,\n      actor,\n      isRefresh: previous === 'WAIT_APPROVAL',\n      ruleEval,\n      decision_signature: inputSig\n    }));\n    if (result.length >= 25) break;\n    continue;\n  }\n\n  // 3) Approval / Override / Return / Unconfirmed while WAIT_APPROVAL\n  if (previous === 'WAIT_APPROVAL') {\n    const action = upper(item.approval_action);\n    const approver = str(item.approver_email);\n    const note = str(item.approval_note);\n    const proposed = upper(item.proposed_route);\n    const baseRow = {\n      case_id: caseId,\n      case_status: previous,\n      approved_route: '',\n      approved_by: '',\n      approved_at: '',\n      approval_action: str(item.approval_action),\n      human_confirmed: upper(item.human_confirmed),\n      approval_issue: '',\n      updated_at: now\n    };\n\n    if (!confirmedValid) {\n      baseRow.case_status = 'WAIT_HUMAN_CONFIRM';\n      baseRow.approval_action = '';\n      baseRow.approval_issue = 'INPUT_CHANGED_CONFIRM_AGAIN';\n      result.push(out({\n        mode: 'APPROVE',\n        notifyLine: false,\n        row: baseRow,\n        audit: log(caseId + '-PILOT-' + String($execution.id) + '-RECHECK', 'PILOT', 'PROPOSAL_REFRESHED', 'HUMAN_CONFIRM_CLEARED', {\n          case_id: caseId, actor: actor || 'n8n', rule_id: str(item.rule_id), rule_version: str(item.rule_version),\n          from_status: previous, to_status: baseRow.case_status\n        }),\n        claimRow: null,\n        repairRow: null\n      }));\n    } else if (approvalActions.includes(action)) {\n      // Mandatory approver_email & approval_note validation with clear feedback\n      if (!email(approver) || !note) {\n        const issue = !email(approver) ? 'MISSING_OR_INVALID_APPROVER_EMAIL' : 'MISSING_APPROVAL_NOTE';\n        baseRow.approval_action = '';\n        baseRow.approval_issue = issue;\n        result.push(out({\n          mode: 'APPROVE',\n          notifyLine: false,\n          row: baseRow,\n          audit: log(caseId + '-PILOT-' + String($execution.id) + '-APPVAL', 'PILOT', 'APPROVAL_VALIDATION_FAILED', issue, {\n            case_id: caseId, actor: approver || 'n8n', rule_id: str(item.rule_id), rule_version: str(item.rule_version),\n            from_status: previous, to_status: previous\n          }),\n          claimRow: null,\n          repairRow: null\n        }));\n      } else if (action === 'RETURN') {\n        baseRow.case_status = 'WAIT_HUMAN_CONFIRM';\n        baseRow.approval_action = '';\n        baseRow.human_confirmed = '';\n        const detail = 'RETURNED | ' + note.slice(0, 500);\n        result.push(out({\n          mode: 'APPROVE',\n          notifyLine: true,\n          lineSummary: caseId + ' → ส่งกลับแก้ไข (RETURN) โดย ' + approver + ' | ' + note.slice(0, 120),\n          row: baseRow,\n          audit: log(caseId + '-PILOT-' + String($execution.id) + '-RETURN', 'PILOT', 'RETURNED_FOR_RECHECK', detail, {\n            case_id: caseId, actor: approver, rule_id: str(item.rule_id), rule_version: str(item.rule_version),\n            from_status: previous, to_status: baseRow.case_status\n          }),\n          claimRow: null,\n          repairRow: null\n        }));\n      } else {\n        const overrideMap = { APPROVE: proposed, APPROVE_CLAIM: 'CLAIM', APPROVE_FORWARD: 'FORWARD', APPROVE_REJECT: 'REJECT' };\n        const finalRoute = overrideMap[action];\n        if (['CLAIM', 'FORWARD', 'REJECT'].includes(finalRoute)) {\n          const isOverride = action !== 'APPROVE' && finalRoute !== proposed;\n          baseRow.approved_route = finalRoute;\n          baseRow.approved_by = approver;\n          baseRow.approved_at = now;\n          baseRow.case_status = { CLAIM: 'APPROVED_CLAIM', FORWARD: 'APPROVED_FORWARD', REJECT: 'REJECTED' }[finalRoute];\n          const evtName = isOverride ? 'APPROVED_OVERRIDE' : 'APPROVED';\n          const detail = finalRoute + (isOverride ? ' (override from ' + proposed + ')' : '') + ' | ' + note.slice(0, 500);\n          const claimRow = finalRoute === 'CLAIM' ? {\n            claim_id: 'CL-' + caseId,\n            case_id: caseId,\n            batch_id: 'PILOT-DIRECT',\n            vendor_id: str(item.vendor_id),\n            vendor_name: vendorName(item.vendor_id),\n            barcode: str(item.barcode),\n            serial: str(item.serial),\n            document_url: '',\n            draft_created_at: now\n          } : null;\n          const repairRow = finalRoute === 'FORWARD' ? {\n            repair_id: 'RP-' + caseId,\n            case_id: caseId,\n            batch_id: 'PILOT-DIRECT',\n            department: 'แผนกซ่อม/ตรวจเทคนิค (ภายใน)',\n            barcode: str(item.barcode),\n            serial: str(item.serial),\n            document_url: '',\n            draft_created_at: now\n          } : null;\n          const routeTh = { CLAIM: 'เคลม (ลง Claim_Records)', FORWARD: 'ส่งต่อ (ลง Repair_Records)', REJECT: 'ปฏิเสธ' }[finalRoute];\n          result.push(out({\n            mode: 'APPROVE',\n            notifyLine: true,\n            lineSummary: caseId + ' → อนุมัติ: ' + routeTh + (isOverride ? ' [Override]' : '') + ' โดย ' + approver,\n            row: baseRow,\n            audit: log(caseId + '-PILOT-' + String($execution.id) + '-' + evtName, 'PILOT', evtName, detail, {\n              case_id: caseId, actor: approver, rule_id: str(item.rule_id), rule_version: str(item.rule_version),\n              from_status: previous, to_status: baseRow.case_status\n            }),\n            claimRow,\n            repairRow\n          }));\n        }\n      }\n    }\n  }\n  if (result.length >= 25) break;\n}\nreturn result;\n"
+      },
+      "id": "b2000001-0001-4000-8000-000000000005",
+      "name": "Route screening or approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3000001-0001-4000-8000-000000000001",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "SCREEN",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0001-4000-8000-000000000006",
+      "name": "Is screening?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1216,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const str = value => String(value ?? '').trim();\nconst now = new Date().toISOString();\nfunction log(id, workflow, evt, detail = '', options = {}) {\n  return {event_id: id, event_at: now, case_id: '', workflow, event: evt, actor: 'n8n',\n    rule_id: '', rule_version: '', from_status: '', to_status: '', detail, ...options};\n}\n\nconst screenInputs = $('Needs AI Review?').all(0);\nconst responses = $input.all();\nconst allowed = ['CLAIM', 'FORWARD', 'REJECT'];\nconst results = [];\n\nfunction extractText(raw) {\n  if (!raw || typeof raw !== 'object') return '';\n  if (typeof raw.text === 'string' && raw.text.trim()) return raw.text;\n  if (raw.content?.parts && Array.isArray(raw.content.parts)) {\n    return raw.content.parts.filter(p => !p.thought).map(p => p.text ?? '').join('');\n  }\n  const cand = raw.candidates?.[0];\n  if (cand?.content?.parts && Array.isArray(cand.content.parts)) {\n    return cand.content.parts.filter(p => !p.thought).map(p => p.text ?? '').join('');\n  }\n  if (typeof raw.output === 'string' && raw.output.trim()) return raw.output;\n  return '';\n}\n\nfor (let i = 0; i < screenInputs.length; i++) {\n  const ctx = screenInputs[i].json;\n  const raw = responses[i]?.json || {};\n  let aiStatus = 'OK';\n  let aiReason = '';\n  let proposed = ctx.ruleEval.hint_route;\n  let decisionReason = '';\n\n  if (raw.error) {\n    aiStatus = 'NEEDS_REVIEW';\n    aiReason = 'GEMINI_REQUEST_FAILED';\n    proposed = 'FORWARD';\n    decisionReason = ctx.ruleEval.hint_reason + ' | AI ไม่พร้อมใช้งาน ส่งต่อเจ้าหน้าที่ตรวจ';\n  } else {\n    try {\n      let decoded = null;\n      if (raw.decision && raw.reason_th) {\n        decoded = raw;\n      } else {\n        let text = extractText(raw).trim();\n        text = text.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```$/i, '').trim();\n        decoded = JSON.parse(text);\n      }\n      if (!allowed.includes(decoded.decision) || typeof decoded.reason_th !== 'string' || !decoded.reason_th.trim()) {\n        throw new Error('schema');\n      }\n      const conf = str(decoded.confidence || 'medium').toLowerCase();\n      proposed = decoded.decision;\n      aiReason = conf === 'low' ? 'LOW_CONFIDENCE' : '';\n      decisionReason = '[' + conf.toUpperCase() + '] ' + str(decoded.reason_th).slice(0, 300);\n\n      const hardBlockClaim = ctx.warranty_status !== 'ACTIVE' || ctx.lookup_status !== 'FOUND' || ctx.ruleEval.applicable_rule_count !== 1;\n      if (proposed === 'CLAIM' && hardBlockClaim) {\n        proposed = 'FORWARD';\n        aiStatus = 'NEEDS_REVIEW';\n        aiReason = 'GUARDRAIL_OVERRIDE';\n        decisionReason = '[GUARDRAIL] ไม่สามารถเคลมได้ (' + ctx.warranty_status + ' / กฎ=' + ctx.ruleEval.applicable_rule_count + ') — ปัดเป็นส่งต่อ | ' + str(decoded.reason_th).slice(0, 200);\n      }\n    } catch {\n      aiStatus = 'NEEDS_REVIEW';\n      aiReason = 'GEMINI_INVALID_OUTPUT';\n      proposed = 'FORWARD';\n      decisionReason = ctx.ruleEval.hint_reason + ' | ผลตอบกลับ AI ไม่สมบูรณ์ ส่งต่อเจ้าหน้าที่ตรวจ';\n    }\n  }\n\n  const evt = ctx.isRefresh ? 'PROPOSAL_REFRESHED' : 'PROPOSAL_READY';\n  const row = {\n    case_id: ctx.case_id,\n    case_status: 'WAIT_APPROVAL',\n    proposed_route: proposed,\n    decision_reason: decisionReason,\n    rule_id: ctx.ruleEval.rule_id,\n    rule_version: ctx.ruleEval.rule_version,\n    rule_source: ctx.ruleEval.rule_source,\n    decision_signature: ctx.decision_signature,\n    approval_action: '',\n    approval_issue: ctx.isRefresh ? 'INPUT_CHANGED_CONFIRM_AGAIN' : '',\n    ai_status: aiStatus,\n    ai_reason: aiReason,\n    ai_model: str(raw.modelVersion || ctx.model),\n    ai_checked_at: now,\n    updated_at: now\n  };\n  const audit = log(ctx.case_id + '-PILOT-' + String($execution.id) + '-' + evt, 'PILOT', evt, proposed + ' | ' + decisionReason, {\n    case_id: ctx.case_id,\n    actor: ctx.actor || 'n8n',\n    rule_id: row.rule_id,\n    rule_version: row.rule_version,\n    from_status: ctx.previous,\n    to_status: 'WAIT_APPROVAL'\n  });\n  results.push({ json: { row, audit } });\n}\nreturn results;"
+      },
+      "id": "b2000001-0001-4000-8000-000000000008",
+      "name": "Parse Gemini screening",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Merge Screening Results').all().map(item => ({json: item.json.audit}));"
+      },
+      "id": "b2000001-0001-4000-8000-000000000009",
+      "name": "Prepare screening audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1936,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Audit_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.event_id }}",
+            "event_at": "={{ $json.event_at }}",
+            "case_id": "={{ $json.case_id }}",
+            "workflow": "={{ $json.workflow }}",
+            "event": "={{ $json.event }}",
+            "actor": "={{ $json.actor }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "from_status": "={{ $json.from_status }}",
+            "to_status": "={{ $json.to_status }}",
+            "detail": "={{ $json.detail }}"
+          },
+          "matchingColumns": [
+            "event_id"
+          ],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_at",
+              "displayName": "event_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_id",
+              "displayName": "rule_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_version",
+              "displayName": "rule_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from_status",
+              "displayName": "from_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "to_status",
+              "displayName": "to_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "b2000001-0001-4000-8000-000000000010",
+      "name": "Save screening audit",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2176,
+        368
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Merge Screening Results').all().map(item => ({json: item.json.row}));"
+      },
+      "id": "b2000001-0001-4000-8000-000000000011",
+      "name": "Restore screening rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2416,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "case_id": "={{ $json.case_id }}",
+            "case_status": "={{ $json.case_status }}",
+            "proposed_route": "={{ $json.proposed_route }}",
+            "decision_reason": "={{ $json.decision_reason }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "rule_source": "={{ $json.rule_source }}",
+            "decision_signature": "={{ $json.decision_signature }}",
+            "approval_action": "={{ $json.approval_action }}",
+            "approval_issue": "={{ $json.approval_issue }}",
+            "ai_status": "={{ $json.ai_status }}",
+            "ai_reason": "={{ $json.ai_reason }}",
+            "ai_model": "={{ $json.ai_model }}",
+            "ai_checked_at": "={{ $json.ai_checked_at }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [
+            "case_id"
+          ],
+          "schema": [
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_status",
+              "displayName": "case_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "proposed_route",
+              "displayName": "proposed_route",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision_reason",
+              "displayName": "decision_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_id",
+              "displayName": "rule_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_version",
+              "displayName": "rule_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_source",
+              "displayName": "rule_source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision_signature",
+              "displayName": "decision_signature",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_action",
+              "displayName": "approval_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_issue",
+              "displayName": "approval_issue",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_status",
+              "displayName": "ai_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_reason",
+              "displayName": "ai_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_model",
+              "displayName": "ai_model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_checked_at",
+              "displayName": "ai_checked_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "b2000001-0001-4000-8000-000000000012",
+      "name": "Save screening result",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2656,
+        368
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Route screening or approval').all().filter(item => item.json.mode === 'APPROVE').map(item => ({json: item.json.audit}));"
+      },
+      "id": "b2000001-0001-4000-8000-000000000013",
+      "name": "Prepare approval audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1456,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Audit_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.event_id }}",
+            "event_at": "={{ $json.event_at }}",
+            "case_id": "={{ $json.case_id }}",
+            "workflow": "={{ $json.workflow }}",
+            "event": "={{ $json.event }}",
+            "actor": "={{ $json.actor }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "from_status": "={{ $json.from_status }}",
+            "to_status": "={{ $json.to_status }}",
+            "detail": "={{ $json.detail }}"
+          },
+          "matchingColumns": [
+            "event_id"
+          ],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event_at",
+              "displayName": "event_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actor",
+              "displayName": "actor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_id",
+              "displayName": "rule_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rule_version",
+              "displayName": "rule_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from_status",
+              "displayName": "from_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "to_status",
+              "displayName": "to_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "b2000001-0001-4000-8000-000000000014",
+      "name": "Save approval audit",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1696,
+        720
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Route screening or approval').all().filter(item => item.json.mode === 'APPROVE').map(item => ({json: item.json.row}));"
+      },
+      "id": "b2000001-0001-4000-8000-000000000015",
+      "name": "Restore approval rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1936,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Inspection_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "case_id": "={{ $json.case_id }}",
+            "case_status": "={{ $json.case_status }}",
+            "approved_route": "={{ $json.approved_route }}",
+            "approved_by": "={{ $json.approved_by }}",
+            "approved_at": "={{ $json.approved_at }}",
+            "approval_action": "={{ $json.approval_action }}",
+            "human_confirmed": "={{ $json.human_confirmed }}",
+            "approval_issue": "={{ $json.approval_issue }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [
+            "case_id"
+          ],
+          "schema": [
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_status",
+              "displayName": "case_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_route",
+              "displayName": "approved_route",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_by",
+              "displayName": "approved_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approved_at",
+              "displayName": "approved_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_action",
+              "displayName": "approval_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "human_confirmed",
+              "displayName": "human_confirmed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_issue",
+              "displayName": "approval_issue",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "b2000001-0001-4000-8000-000000000016",
+      "name": "Save approval result",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2176,
+        720
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Route screening or approval').all()\n  .filter(item => item.json.mode === 'APPROVE' && item.json.claimRow)\n  .map(item => ({json: item.json.claimRow}));"
+      },
+      "id": "b2000001-0001-4000-8000-000000000017",
+      "name": "Extract claim records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2416,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Claim_Records",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "claim_id": "={{ $json.claim_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "batch_id": "={{ $json.batch_id }}",
+            "vendor_id": "={{ $json.vendor_id }}",
+            "vendor_name": "={{ $json.vendor_name }}",
+            "barcode": "={{ $json.barcode }}",
+            "serial": "={{ $json.serial }}",
+            "document_url": "={{ $json.document_url }}",
+            "draft_created_at": "={{ $json.draft_created_at }}"
+          },
+          "matchingColumns": [
+            "claim_id"
+          ],
+          "schema": [
+            {
+              "id": "claim_id",
+              "displayName": "claim_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_id",
+              "displayName": "vendor_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_name",
+              "displayName": "vendor_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "barcode",
+              "displayName": "barcode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "serial",
+              "displayName": "serial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "document_url",
+              "displayName": "document_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "draft_created_at",
+              "displayName": "draft_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "b2000001-0001-4000-8000-000000000018",
+      "name": "Save claim records",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2656,
+        560
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Route screening or approval').all()\n  .filter(item => item.json.mode === 'APPROVE' && item.json.repairRow)\n  .map(item => ({json: item.json.repairRow}));"
+      },
+      "id": "b2000001-0001-4000-8000-000000000019",
+      "name": "Extract repair records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2416,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Repair_Records",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "repair_id": "={{ $json.repair_id }}",
+            "case_id": "={{ $json.case_id }}",
+            "batch_id": "={{ $json.batch_id }}",
+            "department": "={{ $json.department }}",
+            "barcode": "={{ $json.barcode }}",
+            "serial": "={{ $json.serial }}",
+            "document_url": "={{ $json.document_url }}",
+            "draft_created_at": "={{ $json.draft_created_at }}"
+          },
+          "matchingColumns": [
+            "repair_id"
+          ],
+          "schema": [
+            {
+              "id": "repair_id",
+              "displayName": "repair_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "case_id",
+              "displayName": "case_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "department",
+              "displayName": "department",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "barcode",
+              "displayName": "barcode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "serial",
+              "displayName": "serial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "document_url",
+              "displayName": "document_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "draft_created_at",
+              "displayName": "draft_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "b2000001-0001-4000-8000-000000000020",
+      "name": "Save repair records",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2656,
+        736
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "smart-meter-pilot-v2-sheet-event",
+        "options": {}
+      },
+      "id": "c6298c27-e427-40bb-975d-911ce01dd3e5",
+      "name": "Watch sheet webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        368
+      ],
+      "webhookId": "a0c508f5-19ba-418d-a0d7-8d0aee5b0e8d"
+    },
+    {
+      "parameters": {
+        "jsCode": "const str = v => String(v ?? '').trim();\nconst upper = v => str(v).toUpperCase();\nconst splitEmails = v => str(v).split(/[,;]+/).map(s => s.trim()).filter(s => /^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(s) && !s.toLowerCase().endsWith('.invalid'));\n\nconst cfgRows = $('Read notification config').all().map(i => i.json).filter(r => upper(r.enabled) === 'YES');\nconst roleEmails = role => cfgRows.filter(r => upper(r.role) === role).flatMap(r => splitEmails(r.email));\n\nconst adminEmails = Array.from(new Set(roleEmails('ADMIN')));\nif (adminEmails.length === 0) adminEmails.push('hrinno.moj@gmail.com');\nconst approverRoleEmails = Array.from(new Set(roleEmails('APPROVER')));\n\nconst cases = $('Read cases for screening').all().map(i => i.json);\nconst parsed = $('Merge Screening Results').all().map(i => i.json.row);\nconst routeTh = { CLAIM: 'เคลม (CLAIM)', FORWARD: 'ส่งต่อซ่อม/ตรวจเพิ่ม (FORWARD)', REJECT: 'ปฏิเสธ (REJECT)' };\n\nconst needsReview = [];\nconst approverBuckets = new Map();\n\nfor (const row of parsed) {\n  const src = cases.find(c => str(c.case_id) === str(row.case_id)) || {};\n  if (row.ai_status === 'NEEDS_REVIEW') needsReview.push(row);\n\n  const rowApprovers = new Set([...splitEmails(src.approver_email), ...approverRoleEmails]);\n  for (const addr of rowApprovers) {\n    if (!approverBuckets.has(addr)) approverBuckets.set(addr, []);\n    approverBuckets.get(addr).push(row);\n  }\n}\n\nconst out = [];\nif (needsReview.length > 0) {\n  const lines = needsReview.map(r => `- ${r.case_id}: ${routeTh[r.proposed_route] || r.proposed_route} | ${r.decision_reason}`);\n  out.push({\n    json: {\n      sendTo: adminEmails.join(','),\n      subject: `[Smart Meter Pilot] แจ้งเตือนเคสต้องตรวจสอบซ้ำ (${needsReview.length} เคส)`,\n      message: `พบเคสที่ AI ส่งสถานะ NEEDS_REVIEW / Guardrail Override รออนุมัติใน Inspection_Log:\\n\\n${lines.join('\\n')}\\n\\nกรุณาตรวจสอบและระบุ approval_action ใน Google Sheets`\n    }\n  });\n}\n\nif (approverBuckets.size > 0) {\n  // Group identical case sets into one email when possible, or send per-approver\n  const bySignature = new Map();\n  for (const [addr, rows] of approverBuckets.entries()) {\n    if (adminEmails.includes(addr) && needsReview.length > 0 && rows.every(r => r.ai_status === 'NEEDS_REVIEW')) continue;\n    const sig = rows.map(r => r.case_id).join('|');\n    if (!bySignature.has(sig)) bySignature.set(sig, { addrs: [], rows });\n    bySignature.get(sig).addrs.push(addr);\n  }\n  for (const { addrs, rows } of bySignature.values()) {\n    const lines = rows.map(r => `- ${r.case_id}: ${routeTh[r.proposed_route] || r.proposed_route} | ${r.decision_reason}`);\n    out.push({\n      json: {\n        sendTo: addrs.join(','),\n        subject: `[Smart Meter Pilot] มีเคสรออนุมัติ (${rows.length} เคส)`,\n        message: `มีเคสคัดกรองเสร็จแล้วรอการอนุมัติจากคุณ:\\n\\n${lines.join('\\n')}\\n\\nกรุณาตรวจสอบใน Google Sheets (Inspection_Log)`\n      }\n    });\n  }\n}\n\nreturn out;"
+      },
+      "id": "1e5e619e-9a28-45d5-9afb-70e5ed8fe677",
+      "name": "Build screening email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2896,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.sendTo }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "dc67c1bd-76a4-489f-b89d-02727edd028b",
+      "name": "Send screening email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3136,
+        544
+      ],
+      "webhookId": "6e104b52-4760-4637-a048-afc561736989",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "SIYqYVbTKYls1PE7",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const str = v => String(v ?? '').trim();\nconst upper = v => str(v).toUpperCase();\nconst splitEmails = v => str(v).split(/[,;]+/).map(s => s.trim()).filter(s => /^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(s) && !s.toLowerCase().endsWith('.invalid'));\n\nconst cfgRows = $('Read notification config').all().map(i => i.json).filter(r => upper(r.enabled) === 'YES');\nconst roleEmails = role => cfgRows.filter(r => upper(r.role) === role).flatMap(r => splitEmails(r.email));\n\nconst adminEmails = Array.from(new Set(roleEmails('ADMIN')));\nif (adminEmails.length === 0) adminEmails.push('hrinno.moj@gmail.com');\nconst repairTeamEmails = Array.from(new Set(roleEmails('REPAIR_TEAM')));\nconst forwardTargets = repairTeamEmails.length > 0 ? repairTeamEmails : adminEmails;\n\nconst cases = $('Read cases for screening').all().map(i => i.json);\nconst vendors = $('Read vendor directory').all().map(i => i.json);\nconst approvals = $('Route screening or approval').all()\n  .filter(i => i.json.mode === 'APPROVE' && i.json.notifyLine)\n  .map(i => i.json);\n\nconst out = [];\nfor (const item of approvals) {\n  const row = item.row || {};\n  const caseId = str(row.case_id);\n  const src = cases.find(c => str(c.case_id) === caseId) || {};\n  const vendor = vendors.find(v => str(v.vendor_id) === str(src.vendor_id) && upper(v.enabled) === 'YES') || {};\n  const status = str(row.case_status);\n\n  const recipients = new Set(splitEmails(src.reviewer_email));\n  if (status === 'APPROVED_CLAIM') {\n    for (const addr of splitEmails(vendor.contact_email)) recipients.add(addr);\n  }\n  if (status === 'APPROVED_FORWARD') {\n    for (const addr of forwardTargets) recipients.add(addr);\n  }\n\n  if (recipients.size === 0) continue;\n\n  const subject = `[Smart Meter Pilot] ${caseId} → ${status}`;\n  const message = `${item.lineSummary}\\n\\nสถานะล่าสุด: ${status}\\nหมายเหตุผู้อนุมัติ: ${str(src.approval_note) || '-'}\\nเวลาอัปเดต: ${str(row.updated_at)}`;\n\n  out.push({\n    json: {\n      sendTo: Array.from(recipients).join(','),\n      subject,\n      message,\n      case_id: caseId,\n      case_status: status\n    }\n  });\n}\n\nreturn out;"
+      },
+      "id": "09e64cda-0cf7-4594-a778-1612382f8aa8",
+      "name": "Build approval email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2416,
+        1104
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.sendTo }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "75755177-14b8-4518-88fd-332b478e8631",
+      "name": "Send approval email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2656,
+        1104
+      ],
+      "webhookId": "ab441d9d-0572-4bdb-8a62-c0b9408470ea",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "SIYqYVbTKYls1PE7",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "2fd13f18-4a3c-4559-9bfc-7754c8610635",
+      "name": "Catch workflow failure",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        160,
+        928
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const str = value => String(value ?? '').trim();\nconst out = value => ({ json: value });\nconst now = new Date().toISOString();\nfunction log(id, workflow, evt, detail = '', options = {}) {\n  return {event_id: id, event_at: now, case_id: '', workflow, event: evt, actor: 'n8n',\n    rule_id: '', rule_version: '', from_status: '', to_status: '', detail, ...options};\n}\n\nconst input = $input.first().json;\nconst workflow = str(input.workflow?.name || 'Smart Meter Pilot').slice(0,120);\nconst execution = str(input.execution?.id || $execution.id).replace(/[^\\w-]/g,'');\nconst node = str(input.execution?.lastNodeExecuted || input.trigger?.error?.node?.name || 'Trigger').slice(0,120);\nconst detail = 'Workflow '+workflow+' | Node '+node+' | Execution '+execution;\nreturn [out({subject:'[Smart Meter Pilot] n8n Workflow error',message:detail+'\\nเปิด Executions ใน n8n เพื่ออ่านข้อผิดพลาด',audit:log('WF06-'+execution,'WF06','WORKFLOW_FAILED',detail)})];"
+      },
+      "id": "5bbac271-5ef7-4b74-91de-722b31b37733",
+      "name": "Summarize execution failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        928
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Summarize execution failure').all().map(item => ({json: item.json.audit}));"
+      },
+      "id": "a024814f-c76c-4421-8b02-fa7737756468",
+      "name": "Prepare error audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        928
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Audit_Log"
+        },
+        "columns": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "event_id"
+          ],
+          "value": {
+            "actor": "={{ $json.actor }}",
+            "case_id": "={{ $json.case_id }}",
+            "detail": "={{ $json.detail }}",
+            "event": "={{ $json.event }}",
+            "event_at": "={{ $json.event_at }}",
+            "event_id": "={{ $json.event_id }}",
+            "from_status": "={{ $json.from_status }}",
+            "rule_id": "={{ $json.rule_id }}",
+            "rule_version": "={{ $json.rule_version }}",
+            "to_status": "={{ $json.to_status }}",
+            "workflow": "={{ $json.workflow }}"
+          }
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "7810648f-5c46-46b7-ae8d-69bcffd4c303",
+      "name": "Save workflow failure",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        928
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "hrinno.moj@gmail.com",
+        "subject": "={{ $('Summarize execution failure').first().json.subject }}",
+        "emailType": "text",
+        "message": "={{ $('Summarize execution failure').first().json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "dc430ffe-e983-4d9f-8a01-4b40fc59724a",
+      "name": "Email workflow administrator",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1120,
+        928
+      ],
+      "webhookId": "972e4074-67c4-4773-b60b-a630dd1e9d55",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "SIYqYVbTKYls1PE7",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Notification_Config"
+        },
+        "options": {}
+      },
+      "id": "a7b34cf1-11b4-4c19-bf57-2eac0272d58e",
+      "name": "Read notification config",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        864,
+        544
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "name": "Needs AI Review?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        360,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "v2-needs-ai-review",
+              "leftValue": "={{ $json.needsAiReview }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Gemini - Classify Screening",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        600,
+        400
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "zfYJIlJWHsYRxOtf",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ 'models/' + $json.model }}"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.promptText }}",
+              "role": "user"
+            }
+          ]
+        },
+        "simplify": true,
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0.1,
+          "maxOutputTokens": 512
+        }
+      }
+    },
+    {
+      "name": "Build Rule-Only Screening",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        640
+      ],
+      "parameters": {
+        "jsCode": "const str = value => String(value ?? '').trim();\nconst now = new Date().toISOString();\nfunction log(id, workflow, evt, detail = '', options = {}) {\n  return {event_id: id, event_at: now, case_id: '', workflow, event: evt, actor: 'n8n',\n    rule_id: '', rule_version: '', from_status: '', to_status: '', detail, ...options};\n}\n\nconst results = [];\nfor (const item of $input.all()) {\n  const ctx = item.json;\n  const proposed = ctx.ruleEval.hint_route || 'FORWARD';\n  const decisionReason = '[RULE-FAST-PATH] ' + str(ctx.ruleEval.hint_reason || 'เข้าเงื่อนไขกฎชัดเจน ข้ามการเรียก AI');\n  const evt = ctx.isRefresh ? 'PROPOSAL_REFRESHED' : 'PROPOSAL_READY';\n  const row = {\n    case_id: ctx.case_id,\n    case_status: 'WAIT_APPROVAL',\n    proposed_route: proposed,\n    decision_reason: decisionReason,\n    rule_id: ctx.ruleEval.rule_id,\n    rule_version: ctx.ruleEval.rule_version,\n    rule_source: ctx.ruleEval.rule_source,\n    decision_signature: ctx.decision_signature,\n    approval_action: '',\n    approval_issue: ctx.isRefresh ? 'INPUT_CHANGED_CONFIRM_AGAIN' : '',\n    ai_status: 'SKIPPED_RULE_MATCH',\n    ai_reason: 'DETERMINISTIC_PREFILTER',\n    ai_model: 'RULE-LOOKUP',\n    ai_checked_at: now,\n    updated_at: now\n  };\n  const audit = log(ctx.case_id + '-PILOT-' + String($execution.id) + '-' + evt, 'PILOT', evt, proposed + ' | ' + decisionReason, {\n    case_id: ctx.case_id,\n    actor: ctx.actor || 'n8n',\n    rule_id: row.rule_id,\n    rule_version: row.rule_version,\n    from_status: ctx.previous,\n    to_status: 'WAIT_APPROVAL'\n  });\n  results.push({ json: { row, audit } });\n}\nreturn results;"
+      }
+    },
+    {
+      "name": "Merge Screening Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        1060,
+        520
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2
+      }
+    },
+    {
+      "name": "Run Monthly Claim Summary",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1400,
+        1480
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Read Claim_Records (Monthly)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1160,
+        1480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Claim_Records"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Vendor_Master (Monthly)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -920,
+        1480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Vendor_Master"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Read Notification_Config (Monthly)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -680,
+        1480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BC4ekJMLGswvJjJD",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1rXZEFFPZtLRoS8L9S7G-7K86evbBNFqSynpzDyhDqXU"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Notification_Config"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Aggregate Claimable Count by Company",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -420,
+        1480
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "jsCode": "const str = v => String(v ?? '').trim();\nconst upper = v => str(v).toUpperCase();\nconst splitEmails = v => str(v).split(/[,;]+/).map(s => s.trim()).filter(s => /^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(s) && !s.toLowerCase().endsWith('.invalid'));\n\nconst claims = $('Read Claim_Records (Monthly)').all().map(i => i.json || {}).filter(r => str(r.case_id) || str(r.claim_id));\nconst vendors = $('Read Vendor_Master (Monthly)').all().map(i => i.json || {}).filter(r => str(r.vendor_id));\nconst cfgRows = $('Read Notification_Config (Monthly)').all().map(i => i.json || {}).filter(r => upper(r.enabled) === 'YES');\n\nconst fallbackEmails = Array.from(new Set(\n  cfgRows.filter(r => ['APPROVER', 'ADMIN'].includes(upper(r.role))).flatMap(r => splitEmails(r.email))\n));\n\nif (claims.length === 0) {\n  return [];\n}\n\nconst vendorById = new Map(vendors.map(v => [str(v.vendor_id), v]));\nconst groups = new Map();\nfor (const c of claims) {\n  const vid = str(c.vendor_id || 'UNKNOWN');\n  if (!groups.has(vid)) groups.set(vid, []);\n  groups.get(vid).push(c);\n}\n\nconst monthLabel = new Date().toISOString().slice(0, 7);\nconst out = [];\nfor (const [vid, rows] of groups.entries()) {\n  const vInfo = vendorById.get(vid) || {};\n  const vName = str(rows[0].vendor_name || vInfo.vendor_name || vid);\n  const vEmails = splitEmails(vInfo.contact_email || vInfo.email || '');\n  const recipients = vEmails.length > 0 ? vEmails : fallbackEmails;\n  if (recipients.length === 0) continue;\n\n  const lines = rows.map((r, idx) =>\n    `${idx + 1}. ${str(r.claim_id || r.case_id)} | Case: ${str(r.case_id)} | Serial: ${str(r.serial)} | Barcode: ${str(r.barcode)}`\n  );\n  out.push({\n    json: {\n      vendor_id: vid,\n      vendor_name: vName,\n      claim_count: rows.length,\n      sendTo: recipients.join(', '),\n      subject: `[Smart Meter Pilot] สรุปยอดเคลมมิเตอร์ประจำเดือน (${monthLabel}) — ${vName} (${rows.length} รายการ)`,\n      message: [\n        `เรียน ${vName}`,\n        '',\n        `สรุปรายการมิเตอร์ที่อนุมัติส่งเคลมประจำเดือน ${monthLabel} จำนวนทั้งสิ้น ${rows.length} รายการ:`,\n        '',\n        ...lines,\n        '',\n        '---',\n        'ส่งอัตโนมัติโดย Smart Meter Pilot | Main v2'\n      ].join('\\n'),\n    }\n  });\n}\nreturn out;"
+      }
+    },
+    {
+      "name": "Email Manufacturer - Claim Summary",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -160,
+        1480
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "SIYqYVbTKYls1PE7",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "sendTo": "={{ $json.sendTo }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Watch scan inbox": {
+      "main": [
+        [
+          {
+            "node": "Read scan inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Read scan inbox",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read cases for screening",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read scan inbox": {
+      "main": [
+        [
+          {
+            "node": "Read meter register",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read meter register": {
+      "main": [
+        [
+          {
+            "node": "Read existing cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read existing cases": {
+      "main": [
+        [
+          {
+            "node": "Match barcode and open case",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match barcode and open case": {
+      "main": [
+        [
+          {
+            "node": "Prepare intake audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare intake audit": {
+      "main": [
+        [
+          {
+            "node": "Save intake audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save intake audit": {
+      "main": [
+        [
+          {
+            "node": "Restore new cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore new cases": {
+      "main": [
+        [
+          {
+            "node": "Save new cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Watch inspection log": {
+      "main": [
+        [
+          {
+            "node": "Read cases for screening",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read cases for screening": {
+      "main": [
+        [
+          {
+            "node": "Read warranty rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read warranty rules": {
+      "main": [
+        [
+          {
+            "node": "Read vendor directory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route screening or approval": {
+      "main": [
+        [
+          {
+            "node": "Is screening?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is screening?": {
+      "main": [
+        [
+          {
+            "node": "Needs AI Review?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare approval audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini screening": {
+      "main": [
+        [
+          {
+            "node": "Merge Screening Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare screening audit": {
+      "main": [
+        [
+          {
+            "node": "Save screening audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save screening audit": {
+      "main": [
+        [
+          {
+            "node": "Restore screening rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore screening rows": {
+      "main": [
+        [
+          {
+            "node": "Save screening result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save screening result": {
+      "main": [
+        [
+          {
+            "node": "Build screening email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare approval audit": {
+      "main": [
+        [
+          {
+            "node": "Save approval audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save approval audit": {
+      "main": [
+        [
+          {
+            "node": "Restore approval rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore approval rows": {
+      "main": [
+        [
+          {
+            "node": "Save approval result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save approval result": {
+      "main": [
+        [
+          {
+            "node": "Extract claim records",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Extract repair records",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build approval email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract claim records": {
+      "main": [
+        [
+          {
+            "node": "Save claim records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract repair records": {
+      "main": [
+        [
+          {
+            "node": "Save repair records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Watch sheet webhook": {
+      "main": [
+        [
+          {
+            "node": "Read scan inbox",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read cases for screening",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build screening email": {
+      "main": [
+        [
+          {
+            "node": "Send screening email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build approval email": {
+      "main": [
+        [
+          {
+            "node": "Send approval email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Catch workflow failure": {
+      "main": [
+        [
+          {
+            "node": "Summarize execution failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize execution failure": {
+      "main": [
+        [
+          {
+            "node": "Prepare error audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare error audit": {
+      "main": [
+        [
+          {
+            "node": "Save workflow failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save workflow failure": {
+      "main": [
+        [
+          {
+            "node": "Email workflow administrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read vendor directory": {
+      "main": [
+        [
+          {
+            "node": "Read notification config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read notification config": {
+      "main": [
+        [
+          {
+            "node": "Route screening or approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs AI Review?": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Classify Screening",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Rule-Only Screening",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Classify Screening": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini screening",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Rule-Only Screening": {
+      "main": [
+        [
+          {
+            "node": "Merge Screening Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Screening Results": {
+      "main": [
+        [
+          {
+            "node": "Prepare screening audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Monthly Claim Summary": {
+      "main": [
+        [
+          {
+            "node": "Read Claim_Records (Monthly)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Claim_Records (Monthly)": {
+      "main": [
+        [
+          {
+            "node": "Read Vendor_Master (Monthly)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Vendor_Master (Monthly)": {
+      "main": [
+        [
+          {
+            "node": "Read Notification_Config (Monthly)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Notification_Config (Monthly)": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Claimable Count by Company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Claimable Count by Company": {
+      "main": [
+        [
+          {
+            "node": "Email Manufacturer - Claim Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Asia/Bangkok",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "executionTimeout": 120
+  },
+  "pinData": {},
+  "meta": {},
+  "active": false
+}
